@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>《黑马》像素动画 MV · 76 镜关键帧分镜总览图 (storyboard.png)</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 2864px; height: 2800px; background: #141920; }
+canvas { display: block; width: 2864px; height: 2800px; }
+</style>
+</head>
+<body>
+<canvas id="sheet" width="2864" height="2800"></canvas>
+<script src="character.js"></script>
+<script src="mv_engine.js"></script>
+<script src="mv_shots.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const W = 2864, H = 2800;
+  const COLS = 8, ROWS = 10;
+  const PAD = 16, HEADER_H = 92;
+  const CARD_W = 340, CARD_H = 252;
+  const THUMB_W = 320, THUMB_H = 180;
+
+  const canvas = document.getElementById('sheet');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  // Offscreen exact 320x180 pixel frame buffer
+  const frameCanvas = document.createElement('canvas');
+  frameCanvas.width = THUMB_W; frameCanvas.height = THUMB_H;
+  const fctx = frameCanvas.getContext('2d');
+  fctx.imageSmoothingEnabled = false;
+
+  // Background board
+  ctx.fillStyle = '#141920';
+  ctx.fillRect(0, 0, W, H);
+
+  // Top banner
+  ctx.fillStyle = '#1D242E';
+  ctx.fillRect(0, 0, W, HEADER_H);
+  ctx.fillStyle = '#E83B35';
+  ctx.fillRect(0, HEADER_H - 3, W, 3);
+
+  ctx.fillStyle = '#F7D68B';
+  ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+  ctx.fillText('《黑马》李荣浩 · 像素动画 MV 全 76 镜关键帧草图总览 (storyboard.png)', 24, 46);
+
+  ctx.fillStyle = '#C7D3DC';
+  ctx.font = '16px "Microsoft YaHei", "PingFang SC", sans-serif';
+  ctx.fillText('画风：Style 1 像素游戏风 (320×180×6 / 严格32色 / 零混像素)  |  节奏：86.0 BPM · 00:00.00–03:58.70  |  角色引擎：全片100%调用 character.js  |  金色虚线 = 底部 120px 字幕安全区 (y=160/180)', 24, 76);
+
+  // Shot type badge colors
+  const TYPE_COLORS = {
+    LS: '#3D75B0', FS: '#386948', MS: '#596A7B', MCU: '#B37E4C',
+    CU: '#B82228', ECU: '#9A302B', SPLIT: '#7C563E'
+  };
+
+  // Act divider badge helper
+  function getActLabel(idx) {
+    if (idx < 6)  return '第一幕·前奏';
+    if (idx < 16) return '第二幕·主歌1A';
+    if (idx < 25) return '第三幕·主歌1B/急停1';
+    if (idx < 35) return '第四幕·副歌1/星河';
+    if (idx < 47) return '第五幕·间奏1/主歌2A';
+    if (idx < 62) return '第六幕·主歌2B/副歌2';
+    return '第七幕·桥段/高潮/尾声';
+  }
+
+  const shots = window.MV_SHOTS;
+
+  shots.forEach((shot, i) => {
+    const col = i % COLS;
+    const row = Math.floor(i / COLS);
+    const cx = PAD + col * (CARD_W + PAD);
+    const cy = HEADER_H + PAD + row * (CARD_H + PAD);
+
+    // Card container
+    ctx.fillStyle = '#222B36';
+    ctx.fillRect(cx, cy, CARD_W, CARD_H);
+    ctx.strokeStyle = shot.sameSpace ? '#6DA4DC' : '#354150';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx + 0.5, cy + 0.5, CARD_W - 1, CARD_H - 1);
+
+    // Card top meta bar (height 24px)
+    ctx.fillStyle = '#182029';
+    ctx.fillRect(cx + 1, cy + 1, CARD_W - 2, 24);
+
+    // Shot ID pill
+    ctx.fillStyle = '#DEAA64';
+    ctx.fillRect(cx + 6, cy + 4, 34, 17);
+    ctx.fillStyle = '#10141A';
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.fillText(shot.id, cx + 11, cy + 17);
+
+    // Shot Type pill
+    ctx.fillStyle = TYPE_COLORS[shot.type] || '#596A7B';
+    ctx.fillRect(cx + 44, cy + 4, 38, 17);
+    ctx.fillStyle = '#F4F0E8';
+    ctx.font = 'bold 11px Consolas, monospace';
+    ctx.fillText(shot.type, cx + (shot.type.length >= 4 ? 46 : 51), cy + 17);
+
+    // Timecode
+    ctx.fillStyle = '#A9D2F5';
+    ctx.font = '11px Consolas, monospace';
+    ctx.fillText(shot.start + '–' + shot.end, cx + 88, cy + 17);
+
+    // Outfit / Role tag (right-aligned)
+    ctx.fillStyle = '#F7D68B';
+    ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(shot.role, cx + CARD_W - 6, cy + 17);
+    ctx.textAlign = 'left';
+
+    // Render 320x180 pixel art keyframe!
+    fctx.clearRect(0, 0, THUMB_W, THUMB_H);
+    fctx.fillStyle = '#10141A';
+    fctx.fillRect(0, 0, THUMB_W, THUMB_H);
+    shot.render(fctx, THUMB_W, THUMB_H, 0.5, 1, 'storyboard');
+
+    // Blit crisp 1:1 pixel keyframe into card
+    const tx = cx + 10, ty = cy + 28;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(frameCanvas, tx, ty);
+
+    // Draw subtle bottom 120px subtitle safe zone guide (y = 160 / 180 -> bottom 20px!)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(247, 214, 139, 0.72)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty + 160.5);
+    ctx.lineTo(tx + THUMB_W, ty + 160.5);
+    ctx.stroke();
+    ctx.restore();
+    // Tiny semi-transparent safe-zone indicator pill
+    ctx.fillStyle = 'rgba(16, 20, 26, 0.65)';
+    ctx.fillRect(tx + THUMB_W - 60, ty + 164, 58, 13);
+    ctx.fillStyle = '#F7D68B';
+    ctx.font = '9px Consolas, "Microsoft YaHei", sans-serif';
+    ctx.fillText('120px安全区', tx + THUMB_W - 57, ty + 174);
+
+    // Frame crisp border
+    ctx.strokeStyle = '#10141A';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tx - 0.5, ty - 0.5, THUMB_W + 1, THUMB_H + 1);
+
+    // Footer Line 1: Lyric / acoustic beat
+    const fy = ty + THUMB_H + 16;
+    ctx.fillStyle = '#F4F0E8';
+    ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+    const lyricTxt = shot.lyric.length > 24 ? shot.lyric.slice(0, 23) + '…' : shot.lyric;
+    ctx.fillText(lyricTxt, cx + 10, fy);
+
+    // Footer Line 2: Singer + Transition tag
+    ctx.fillStyle = '#8698A8';
+    ctx.font = '11px "Microsoft YaHei", sans-serif';
+    ctx.fillText(shot.singer, cx + 10, fy + 18);
+
+    ctx.fillStyle = shot.sameSpace ? '#A9D2F5' : '#DEAA64';
+    ctx.textAlign = 'right';
+    ctx.fillText(shot.trans, cx + CARD_W - 10, fy + 18);
+    ctx.textAlign = 'left';
+  });
+
+  // ==========================================================================
+  // BOTTOM-RIGHT 4 SLOTS (77..80): DIRECTOR AUDIT & LEGEND PANEL
+  // ==========================================================================
+  const lx = PAD + 4 * (CARD_W + PAD);
+  const ly = HEADER_H + PAD + 9 * (CARD_H + PAD);
+  const lw = 4 * CARD_W + 3 * PAD;
+  const lh = CARD_H;
+
+  ctx.fillStyle = '#1D242E';
+  ctx.fillRect(lx, ly, lw, lh);
+  ctx.strokeStyle = '#DEAA64';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(lx + 1, ly + 1, lw - 2, lh - 2);
+
+  ctx.fillStyle = '#F7D68B';
+  ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  ctx.fillText('导演总控核查面板 · 卡⑤上关键帧自检清单', lx + 22, ly + 36);
+
+  ctx.fillStyle = '#E83B35';
+  ctx.fillRect(lx + 22, ly + 46, lw - 44, 2);
+
+  const lines = [
+    '1. 演唱者匹配：全曲主唱与多轨和声均为李荣浩本人；所有独唱/和声/喊声镜均由主角李荣浩(6+1套妆造)与黑马精神图腾精准对应，无张冠李戴。',
+    '2. 6+1 妆造全覆盖：①蓝条纹无袖(S36–46,58,71) · ②黑战甲护肩(S20–22,51–59,71) · ③白衫酒红带(S11–14,25–33,58,71) · ④奶绿墨绿带(S02–03,16–19,35,41–42,58,60–61,71,74)',
+    '   ⑤冰蓝亮片装(S64–73) · ⑥暗棕皮风衣(S04–06,08,10,50,63,71) · 日常灰卫衣(S09,30,48–49,62) · 彩蛋闭环：小白熊(S09→S18→S49→S72)、红丝带(S04/08→S32/38→S65)、断缰(S01→S75)。',
+    '3. 景别与物理交互：覆盖 ECU(4) / CU(6) / MCU(14) / MS(19) / FS(1) / LS(25) / SPLIT(7)；全部坐姿(S09木凳/S41铁长椅/S62双绳木秋千)、跪姿(S57)、持琴与背琴均符合物理规范。',
+    '4. 120px 字幕安全区：每镜画面底部金色虚线 (y=160/180 = 1080p 底部 120px) 下方均留作地面/台沿/观众海/夜空底色，无面部或关键道具被字幕遮挡。',
+    '5. 蓝框卡片 = [同空间锁定] 转场（全片 17 组 / 46 处）：同机位/同灯光/同门窗坐标已锁死；全片 0 处浮点无级缩放，严格遵守像素风 32 色零混像素规范。'
+  ];
+
+  ctx.fillStyle = '#F4F0E8';
+  ctx.font = '14px "Microsoft YaHei", sans-serif';
+  lines.forEach((txt, idx) => {
+    ctx.fillText(txt, lx + 22, ly + 78 + idx * 27);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Style 03 - Crayon & Watercolor Hand-Drawn Picture Book v2</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 1920px; height: 1080px; background: #f4eee1; }
+canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="scene_data.js"></script>
+<script>
+// Style 3 v2: Crayon & Watercolor Picture Book — True wet-on-wet full sky watercolor wash (no clipped oval!),
+// dense expressive oil-pastel / wax-crayon directional brushwork, warm golden ambient glow, soft charcoal sketch lines!
+const W = 1920, H = 1080;
+const { createRNG, createNoise, hp, traceSmoothClosed, HORSE, SCENE } = window.HEIMA;
+const rng = createRNG(20240428);
+const noise = createNoise(8603);
+const ctx = document.getElementById('out').getContext('2d');
+
+// 1. FULL WET-ON-WET WATERCOLOR SKY (Smooth rich atmospheric color wash with subtle paper lift!)
+const skyWash = ctx.createLinearGradient(0, 0, W, H * 0.78);
+skyWash.addColorStop(0.0, '#2A3F52');
+skyWash.addColorStop(0.30, '#4F697D');
+skyWash.addColorStop(0.55, '#8EA0AA');
+skyWash.addColorStop(0.76, '#E8B368');
+skyWash.addColorStop(1.0, '#F8DE9C');
+ctx.fillStyle = skyWash;
+ctx.fillRect(0, 0, W, H);
+
+// Soft warm sunrise radial watercolor bloom (never clipped by circle edge!)
+function softBloom(cx, cy, r, innerRGBA, midRGBA) {
+  const g = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+  g.addColorStop(0, innerRGBA);
+  g.addColorStop(0.5, midRGBA);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+}
+softBloom(SCENE.sun.x, SCENE.sun.y, 780, 'rgba(255, 249, 224, 0.92)', 'rgba(246, 196, 108, 0.42)');
+softBloom(240, 260, 680, 'rgba(34, 52, 68, 0.58)', 'rgba(54, 74, 90, 0.22)');
+// Organic wet-edge paper pigment blooms across sky
+for (let i = 0; i < 35; i++) {
+  const bx = rng() * W, by = rng() * 680, br = 90 + rng() * 190;
+  const col = bx > 900 ? 'rgba(255, 232, 172, 0.10)' : 'rgba(220, 230, 236, 0.08)';
+  softBloom(bx, by, br, col, col);
+}
+
+// Wax crayon / oil pastel textured brush stroke
+function crayonStroke(x0, y0, x1, y1, color, width = 11, density = 0.85, alpha = 0.45) {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(4, Math.floor(dist / 3.2));
+  const nx = -(y1 - y0) / (dist || 1), ny = (x1 - x0) / (dist || 1);
+  ctx.save();
+  ctx.fillStyle = color;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const taper = 0.5 + 0.5 * Math.sin(t * Math.PI);
+    const curW = width * taper;
+    const bx = x0 + (x1 - x0) * t, by = y0 + (y1 - y0) * t;
+    const br = Math.max(3, Math.floor(curW * 0.8 * density));
+    for (let b = 0; b < br; b++) {
+      const off = (rng() - 0.5) * curW;
+      const px = bx + nx * off + (rng() - 0.5) * 1.8;
+      const py = by + ny * off + (rng() - 0.5) * 1.8;
+      const tooth = noise.noise2D(px * 0.22, py * 0.22);
+      if (tooth > 0.32) {
+        ctx.globalAlpha = alpha * (0.35 + tooth * 0.85);
+        const sz = 1.4 + rng() * 2.5;
+        ctx.fillRect(px, py, sz, sz * (0.7 + rng() * 0.6));
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function paintCrayonRegion(pathFn, baseWash, colors, bounds, opts = {}) {
+  const { angle = -0.14, strokeLen = 105, strokeWidth = 15, count = 260, alpha = 0.44 } = opts;
+  ctx.save();
+  pathFn(ctx); ctx.clip();
+  ctx.fillStyle = baseWash; ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+  for (let i = 0; i < count; i++) {
+    const x = bounds.x + rng() * bounds.w, y = bounds.y + rng() * bounds.h;
+    const len = strokeLen * (0.55 + rng() * 0.9);
+    const a = angle + (rng() - 0.5) * 0.28;
+    const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+    crayonStroke(x - dx * 0.5, y - dy * 0.5, x + dx * 0.5, y + dy * 0.5, colors[Math.floor(rng() * colors.length)], strokeWidth * (0.6 + rng() * 0.7), 0.75, alpha);
+  }
+  ctx.restore();
+}
+
+function sketchyOutline(pts, color, width = 2.8, closed = true) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let p = 0; p < 2; p++) {
+    ctx.globalAlpha = p === 0 ? 0.55 : 0.28;
+    ctx.lineWidth = width * (p === 0 ? 1 : 0.65);
+    ctx.beginPath();
+    pts.forEach((pt, i) => {
+      const x = pt[0] + (rng() - 0.5) * 3.4, y = pt[1] + (rng() - 0.5) * 3.4;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    if (closed) ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function tracePoly(c, pts) { c.beginPath(); pts.forEach((p, i) => i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); c.closePath(); }
+
+// Sky horizontal dry-brush crayon texture strokes
+for (let i = 0; i < 280; i++) {
+  const x = rng() * W, y = rng() * 640;
+  const warm = x > 840 + (rng() - 0.5) * 380;
+  const col = warm ? (rng() > 0.45 ? '#F0B05C' : '#F9DC98') : (rng() > 0.5 ? '#5E788C' : '#3C5468');
+  crayonStroke(x - 85, y + 6, x + 85, y - 6, col, 18, 0.48, 0.22);
+}
+
+// Morning stars
+for (const [sx, sy, sr] of SCENE.stars) {
+  softBloom(sx, sy, sr * 7, 'rgba(255, 248, 220, 0.55)', 'rgba(255, 240, 190, 0.15)');
+  ctx.fillStyle = '#FFF9E6'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.5, 0, Math.PI * 2); ctx.fill();
+}
+
+// 2. SOFT LAYERED WATERCOLOR & OIL-PASTEL CUMULUS CLOUDS
+function paintPastelCloud(cx, cy, rx, ry, isWarm) {
+  const puffs = [
+    { x: cx - rx * 0.45, y: cy + ry * 0.12, r: ry * 0.72 },
+    { x: cx - rx * 0.12, y: cy - ry * 0.16, r: ry * 0.92 },
+    { x: cx + rx * 0.25, y: cy - ry * 0.08, r: ry * 0.84 },
+    { x: cx + rx * 0.52, y: cy + ry * 0.16, r: ry * 0.68 }
+  ];
+  for (const pf of puffs) {
+    softBloom(pf.x, pf.y + 10, pf.r * 1.45, isWarm ? 'rgba(182, 102, 54, 0.30)' : 'rgba(42, 60, 76, 0.38)', isWarm ? 'rgba(220, 134, 68, 0.14)' : 'rgba(66, 86, 102, 0.16)');
+    softBloom(pf.x + 8, pf.y - 10, pf.r * 1.1, isWarm ? 'rgba(255, 236, 182, 0.48)' : 'rgba(156, 174, 186, 0.26)', 'rgba(0,0,0,0)');
+  }
+  const cols = isWarm ? ['#FFF0C4', '#F4C16B', '#DF8B49', '#B3663D'] : ['#3A5062', '#556D80', '#8196A6', '#B2C2CC'];
+  for (let i = 0; i < 65; i++) {
+    const pf = puffs[Math.floor(rng() * puffs.length)];
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng());
+    const px = pf.x + Math.cos(a) * pf.r * 0.9 * d, py = pf.y + Math.sin(a) * pf.r * 0.7 * d;
+    const col = cols[py < cy ? Math.floor(rng() * 2) : 2 + Math.floor(rng() * 2)];
+    crayonStroke(px - 42, py + 4, px + 42, py - 4, col, 16, 0.58, 0.32);
+  }
+}
+for (const c of SCENE.leftClouds) paintPastelCloud(c.x, c.y, c.rx, c.ry, false);
+for (const c of SCENE.rightClouds) paintPastelCloud(c.x, c.y, c.rx, c.ry, true);
+
+// Warm golden watercolor sunbeams
+ctx.save();
+for (const beam of SCENE.sunbeams) {
+  const gr = ctx.createLinearGradient(SCENE.sun.x, SCENE.sun.y, 1180, 920);
+  gr.addColorStop(0, 'rgba(255, 246, 212, 0.36)');
+  gr.addColorStop(0.6, 'rgba(248, 212, 134, 0.14)');
+  gr.addColorStop(1, 'rgba(248, 212, 134, 0)');
+  ctx.fillStyle = gr; tracePoly(ctx, beam); ctx.fill();
+}
+ctx.restore();
+
+// 3. SEAMLESS HILLS, STAGGERED VILLAGE & GOLDEN STEPPE
+paintCrayonRegion(c => tracePoly(c, SCENE.farRidge), '#647988', ['#506575', '#7B8E9C', '#A68868'], { x: 0, y: 580, w: W, h: 220 }, { count: 160, alpha: 0.30 });
+paintCrayonRegion(c => tracePoly(c, SCENE.midHillCold), '#556978', ['#415463', '#6A7E8D', '#8596A2'], { x: 0, y: 675, w: 1280, h: 250 }, { count: 170, alpha: 0.35 });
+
+// Trees & village
+for (const t of SCENE.villageTrees) {
+  softBloom(t.x, t.y, t.r * 1.4, 'rgba(46, 62, 74, 0.65)', 'rgba(46, 62, 74, 0.25)');
+  crayonStroke(t.x - t.r * 0.7, t.y, t.x + t.r * 0.7, t.y, '#384B59', t.r * 1.1, 0.8, 0.5);
+}
+for (const h of SCENE.village) {
+  paintCrayonRegion(c => { c.beginPath(); c.rect(h.x, h.y, h.w, h.h); }, '#8D99A2', ['#75828C', '#A6B0B7'], { x: h.x, y: h.y, w: h.w, h: h.h }, { count: 12, strokeLen: 26, strokeWidth: 8, alpha: 0.42 });
+  const rPts = h.type === 'hip'
+    ? [[h.x - 8, h.y + 3], [h.x + 11, h.y - h.roofH], [h.x + h.w - 11, h.y - h.roofH], [h.x + h.w + 8, h.y + 3]]
+    : [[h.x - 8, h.y + 3], [h.x + h.w / 2, h.y - h.roofH], [h.x + h.w + 8, h.y + 3]];
+  paintCrayonRegion(c => tracePoly(c, rPts), '#42515E', ['#32404B', '#586977'], { x: h.x - 10, y: h.y - h.roofH, w: h.w + 20, h: h.roofH + 8 }, { count: 12, strokeLen: 28, strokeWidth: 8, alpha: 0.48 });
+  sketchyOutline([[h.x, h.y], [h.x + h.w, h.y], [h.x + h.w, h.y + h.h], [h.x, h.y + h.h]], '#2C3843', 1.8, true);
+  sketchyOutline(rPts, '#222D36', 2.2, true);
+  if (h.lit) {
+    softBloom(h.x + h.w * 0.46, h.y + h.h * 0.42, 22, 'rgba(252, 210, 110, 0.65)', 'rgba(252, 196, 86, 0.18)');
+    ctx.fillStyle = '#F9D174'; ctx.fillRect(h.x + h.w * 0.42, h.y + h.h * 0.34, 8, 10);
+  }
+}
+for (let i = 0; i < 55; i++) {
+  const rx = 25 + rng() * 580, ry = 260 + rng() * 410;
+  crayonStroke(rx, ry, rx - 24, ry + 86, '#C8D6DF', 2.0, 0.68, 0.30);
+}
+
+paintCrayonRegion(c => tracePoly(c, SCENE.midHillWarm), '#C28A4B', ['#A6723B', '#D8A258', '#E9C176', '#6A6558'], { x: 0, y: 645, w: W, h: 320 }, { count: 320, strokeWidth: 16, alpha: 0.38 });
+paintCrayonRegion(c => tracePoly(c, SCENE.steppeMid), '#D89E4E', ['#C1853D', '#E8B660', '#F5D58B', '#986738'], { x: 0, y: 710, w: W, h: 360 }, { angle: -0.10, count: 380, strokeWidth: 15, alpha: 0.42 });
+paintCrayonRegion(c => tracePoly(c, SCENE.heroRidge), '#624C3B', ['#443428', '#7A5D44', '#A67E52', '#352922'], { x: 0, y: 840, w: W, h: 240 }, { angle: -0.07, count: 320, strokeWidth: 16, alpha: 0.46 });
+for (let i = 0; i < 48; i++) {
+  const x = 820 + rng() * 580, y = 850 + Math.max(0, (x - 1100) * 0.14) + (rng() - 0.5) * 14;
+  crayonStroke(x - 28, y, x + 28, y + 3, '#ECB968', 9, 0.85, 0.55);
+}
+sketchyOutline(SCENE.heroRidge.slice(0, 13), '#382A20', 2.8, false);
+
+// 4. HERO BLACK HORSE v2 (Seamless charcoal & warm-sepia oil pastel!)
+softBloom(1065, 868, 175, 'rgba(38, 26, 18, 0.38)', 'rgba(38, 26, 18, 0.12)');
+function paintHorseCrayon(pts, base, cols, cnt) {
+  const P = pts.map(p => hp(p[0], p[1]));
+  let minX = W, minY = H, maxX = 0, maxY = 0;
+  for (const [x, y] of P) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+  paintCrayonRegion(c => traceSmoothClosed(c, pts, hp), base, cols, { x: minX - 10, y: minY - 10, w: maxX - minX + 20, h: maxY - minY + 20 }, { angle: -0.35, strokeLen: 56, strokeWidth: 11, count: cnt, alpha: 0.54 });
+  sketchyOutline(P, '#1B191E', 2.4, true);
+}
+paintHorseCrayon(HORSE.farHindLeg, '#21232A', ['#15171D', '#2E313B'], 35);
+paintHorseCrayon(HORSE.farForeLeg, '#21232A', ['#15171D', '#35343A'], 35);
+paintHorseCrayon(HORSE.tailMain, '#262830', ['#17191F', '#3E3836', '#614D3E'], 85);
+paintHorseCrayon(HORSE.maneMass, '#25272F', ['#15171C', '#3E393A', '#6B523C'], 80);
+paintHorseCrayon(HORSE.body, '#262932', ['#171920', '#313643', '#493E39', '#1D2028'], 280);
+paintHorseCrayon(HORSE.farEar, '#1F2229', ['#14161B'], 8);
+for (const sp of HORSE.shadowPlanes) { ctx.save(); traceSmoothClosed(ctx, sp, hp); ctx.fillStyle = 'rgba(16, 18, 24, 0.34)'; ctx.fill(); ctx.restore(); }
+paintHorseCrayon(HORSE.forelock, '#25272F', ['#15171C', '#4E3F35'], 14);
+for (const wisp of HORSE.tailWisps) {
+  const P = wisp.map(p => hp(p[0], p[1]));
+  for (let i = 0; i < P.length - 1; i++) crayonStroke(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], '#2A282E', 4.5, 0.85, 0.55);
+}
+
+// Golden pastel rim light & snapped rope
+for (const curve of HORSE.rimLightCurves) {
+  const P = curve.map(p => hp(p[0], p[1]));
+  for (let i = 0; i < P.length - 1; i++) {
+    crayonStroke(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], '#F5C66B', 7.0, 0.9, 0.68);
+    crayonStroke(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], '#FFF3CF', 3.2, 0.9, 0.65);
+  }
+}
+const reinP = HORSE.snappedRein.map(p => hp(p[0], p[1]));
+for (let i = 0; i < reinP.length - 1; i++) {
+  crayonStroke(reinP[i][0], reinP[i][1], reinP[i + 1][0], reinP[i + 1][1], '#C89858', 6.8, 0.9, 0.74);
+  crayonStroke(reinP[i][0], reinP[i][1] + 2, reinP[i + 1][0], reinP[i + 1][1] + 2, '#6E4F2C', 3.0, 0.8, 0.65);
+}
+for (const fr of HORSE.reinFrays) {
+  const A = hp(fr[0][0], fr[0][1]), B = hp(fr[1][0], fr[1][1]);
+  crayonStroke(A[0], A[1], B[0], B[1], '#D9AD6A', 2.8, 0.9, 0.7);
+}
+const eyeP = hp(HORSE.eye.x, HORSE.eye.y);
+ctx.fillStyle = '#FFF5D6'; ctx.beginPath(); ctx.arc(eyeP[0], eyeP[1], 4.2, 0, Math.PI * 2); ctx.fill();
+
+// 5. FOREGROUND WILD GRASS & WARM CHALK DUST + COTTON PAPER TOOTH OVERLAY
+paintCrayonRegion(c => tracePoly(c, SCENE.fgBank), '#3D3127', ['#2B221B', '#544232'], { x: 0, y: 980, w: W, h: 100 }, { count: 140, strokeWidth: 14, alpha: 0.48 });
+for (let i = 0; i < 210; i++) {
+  const gx = rng() * W, gy = 918 + rng() * 162;
+  if (gx > 910 && gx < 1295 && gy < 968) continue;
+  const h = 42 + rng() * 115, lean = -(26 + rng() * 60);
+  const col = gx > 1020 ? (rng() > 0.45 ? '#D49844' : '#6F5132') : (rng() > 0.5 ? '#3C474F' : '#584B3C');
+  crayonStroke(gx, gy, gx + lean, gy - h, col, 4.2 + rng() * 3.2, 0.85, 0.60);
+}
+for (let i = 0; i < 50; i++) {
+  const dx = 880 + rng() * 980, dy = 480 + rng() * 440, r = 2.5 + rng() * 5.5;
+  softBloom(dx, dy, r * 3.2, 'rgba(255, 240, 186, 0.40)', 'rgba(255, 224, 150, 0.10)');
+  ctx.fillStyle = 'rgba(255, 248, 224, 0.78)'; ctx.beginPath(); ctx.arc(dx, dy, r * 0.45, 0, Math.PI * 2); ctx.fill();
+}
+
+// Cold-press watercolor paper tooth overlay
+const grain = document.createElement('canvas'); grain.width = 180; grain.height = 180;
+const gctx = grain.getContext('2d'), grng = createRNG(909), gimg = gctx.createImageData(180, 180);
+for (let i = 0; i < 180 * 180; i++) {
+  const v = grng() > 0.5 ? 255 : 175;
+  gimg.data[i * 4] = v; gimg.data[i * 4 + 1] = v - 6; gimg.data[i * 4 + 2] = v - 18;
+  gimg.data[i * 4 + 3] = Math.floor(grng() * 26);
+}
+gctx.putImageData(gimg, 0, 0);
+ctx.fillStyle = ctx.createPattern(grain, 'repeat'); ctx.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>

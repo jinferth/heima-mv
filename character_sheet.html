@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>《黑马》MV 像素角色设定图 — 李荣浩 6+1 妆造 &amp; 动作表情表</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 1920px; height: 1080px; background: #e8dfd0; }
+canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="character.js"></script>
+<script>
+// Render all pixel sprites strictly on 480x270 integer logical canvas -> x4 exact integer upscale (imageSmoothingEnabled = false)
+// Crisp typography labels drawn on final 1920x1080 overlay so labels are readable while pixel sprites stay 100% crisp zero-Mixel!
+
+const LW = 480, LH = 270, SCALE = 4;
+const { PAL, OUTFITS, drawCharacter, drawTurn3D } = window.CHARACTER;
+
+const low = document.createElement('canvas');
+low.width = LW; low.height = LH;
+const lctx = low.getContext('2d');
+lctx.imageSmoothingEnabled = false;
+
+// Warm parchment-studio pixel board background (NO neon, NO purple!)
+lctx.fillStyle = '#E8DFCF';
+lctx.fillRect(0, 0, LW, LH);
+
+// Subtle pixel-grid panel cards
+function drawPanel(x, y, w, h, bg = '#F4EFE4', border = '#596A7B') {
+  lctx.fillStyle = border;
+  lctx.fillRect(x, y, w, h);
+  lctx.fillStyle = bg;
+  lctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+  // Top title bar strip (compact 8px so every sprite has clean top breathing room!)
+  lctx.fillStyle = '#354150';
+  lctx.fillRect(x + 1, y + 1, w - 2, 8);
+}
+
+// Header bar
+lctx.fillStyle = '#1F2630';
+lctx.fillRect(0, 0, LW, 14);
+lctx.fillStyle = '#E83B35';
+lctx.fillRect(0, 13, LW, 1);
+
+// 4 Major Sections (generous vertical room so zero hair ever touches header bars!)
+drawPanel(4, 17, 214, 83);   // Panel A: 三视图 + 3D转身 (top content y=26, ground y=94 -> 68px headroom!)
+drawPanel(222, 17, 254, 83); // Panel B: 7种核心表情特写
+drawPanel(4, 102, 472, 82);  // Panel C: 6套舞台妆造 + 日常past + 黑马图腾 (top content y=111, ground y=177 -> 66px headroom!)
+drawPanel(4, 186, 472, 82);  // Panel D: 关键动作防穿模检验 (top content y=195, ground y=261 -> 66px headroom!)
+
+// Ground guidelines inside panels
+lctx.fillStyle = '#C7D3DC';
+lctx.fillRect(10, 94, 202, 1);
+lctx.fillRect(10, 177, 460, 1);
+lctx.fillRect(10, 261, 460, 1);
+
+// ============================================================================
+// PANEL A: 三视图（正面 / 右侧 / 背面 / 左侧） + 3D转身演示 (Look 3 白衬衫红裤)
+// ============================================================================
+const row1Y = 94;
+drawCharacter(lctx, { x: 28,  y: row1Y, outfit: 'white_shirt_red', facing: 'front', expression: 'calm', action: 'idle' });
+drawCharacter(lctx, { x: 66,  y: row1Y, outfit: 'white_shirt_red', facing: 'right', expression: 'calm', action: 'idle' });
+drawCharacter(lctx, { x: 104, y: row1Y, outfit: 'white_shirt_red', facing: 'back',  expression: 'calm', action: 'idle', prop: 'guitar_back' });
+drawCharacter(lctx, { x: 142, y: row1Y, outfit: 'white_shirt_red', facing: 'left',  expression: 'calm', action: 'idle' });
+
+// 3D Turn mini preview (back -> side -> front with sage_green_tie)
+lctx.fillStyle = '#DCD3C3';
+lctx.fillRect(160, 27, 54, 68);
+drawTurn3D(lctx, { x: 175, y: row1Y - 1, outfit: 'sage_green_tie', expression: 'calm', turnDir: 'right' }, 0.15);
+drawTurn3D(lctx, { x: 199, y: row1Y - 1, outfit: 'sage_green_tie', expression: 'singing', turnDir: 'right' }, 0.50);
+
+// ============================================================================
+// PANEL B: 7种表情放大特写（scale=2，清晰检验李荣浩标志性单眼皮与情绪层次！）
+// ============================================================================
+const exprList = [
+  { exp: 'calm',        label: '平静',    outfit: 'sage_green_tie', prop: 'none' },
+  { exp: 'happy',       label: '开心',    outfit: 'blue_sleeveless', prop: 'none' },
+  { exp: 'shy',         label: '害羞',    outfit: 'blue_sleeveless', prop: 'none' },
+  { exp: 'sad',         label: '难过',    outfit: 'sage_green_tie', prop: 'none' },
+  { exp: 'singing',     label: '深情演唱', outfit: 'white_shirt_red', prop: 'none' },
+  { exp: 'fierce',      label: '摇滚呐喊', outfit: 'black_armor', prop: 'none' },
+  { exp: 'calm',        label: '蒙眼红带', outfit: 'dark_leather', prop: 'blindfold_red' }
+];
+lctx.save();
+lctx.beginPath();
+lctx.rect(224, 27, 250, 64);
+lctx.clip();
+exprList.forEach((item, i) => {
+  const cx = 242 + i * 35;
+  lctx.fillStyle = '#E5DCCB';
+  lctx.fillRect(cx - 16, 29, 32, 58);
+  lctx.fillStyle = '#C7D3DC';
+  lctx.fillRect(cx - 16, 86, 32, 1);
+  drawCharacter(lctx, {
+    x: cx, y: 165, scale: 2,
+    outfit: item.outfit,
+    facing: 'front',
+    expression: item.exp,
+    action: item.prop === 'blindfold_red' ? 'blindfold_stand' : 'idle',
+    prop: item.prop
+  });
+});
+lctx.restore();
+
+// ============================================================================
+// PANEL C: 全部 6 套舞台妆造 + 日常 Past 造型 + 伴生黑马图腾 & 小白熊伙伴
+// ============================================================================
+const row2Y = 177;
+const lineup = [
+  { x: 30,  outfit: 'blue_sleeveless', action: 'hold_mic_sing',    exp: 'singing', prop: 'mic_silver',          lighting: 'neutral' },
+  { x: 82,  outfit: 'black_armor',     action: 'play_guitar_rock', exp: 'fierce',  prop: 'guitar_tele_western', lighting: 'stage_red' },
+  { x: 144, outfit: 'white_shirt_red', action: 'play_guitar_stand',exp: 'singing', prop: 'guitar_white_prs',    lighting: 'neutral' },
+  { x: 204, outfit: 'sage_green_tie',  action: 'hold_mic_sing',    exp: 'calm',    prop: 'mic_black',           lighting: 'neutral' },
+  { x: 262, outfit: 'blue_sequin',     action: 'play_guitar_stand',exp: 'happy',   prop: 'guitar_pink_strat',   lighting: 'stage_blue' },
+  { x: 322, outfit: 'dark_leather',    action: 'mic_stand_sing',   exp: 'calm',    prop: 'mic_stand',           lighting: 'neutral' },
+  { x: 376, outfit: 'grey_sweatshirt', action: 'sit_swing',        exp: 'shy',     prop: 'mic_silver',          lighting: 'warm_dawn' }
+];
+for (const c of lineup) {
+  drawCharacter(lctx, { x: c.x, y: row2Y, outfit: c.outfit, facing: 'front', expression: c.exp, action: c.action, prop: c.prop, lighting: c.lighting, frame: 0 });
+}
+// Companion entities: Black Horse Spirit + Bear Buddy (Photo 10)
+drawCharacter(lctx, { id: 'heima_horse', x: 432, y: row2Y, facing: 'right', action: 'jump', lighting: 'warm_dawn', frame: 1 });
+drawCharacter(lctx, { id: 'bear_buddy',  x: 462, y: row2Y, scale: 1 });
+
+// ============================================================================
+// PANEL D: 关键动作防穿模检验（正/侧弹吉他、背吉他、书桌写字、侧面4帧走路、扯丝带、举熊）
+// ============================================================================
+const row3Y = 261;
+// 1. 正面原声吉他 DADGAD (琴箱左/琴颈右上)
+drawCharacter(lctx, { x: 28,  y: row3Y, outfit: 'sage_green_tie',  facing: 'front', expression: 'singing', action: 'play_guitar_stand', prop: 'guitar_acoustic', frame: 0 });
+// 2. 侧面弹电吉他 (琴颈严格朝面朝方向斜上伸出!)
+drawCharacter(lctx, { x: 76,  y: row3Y, outfit: 'black_armor',     facing: 'right', expression: 'fierce',  action: 'play_guitar_rock',  prop: 'guitar_tele_western', frame: 0 });
+// 3. 侧面背吉他走路 (吉他绑定躯干同步!)
+drawCharacter(lctx, { x: 132, y: row3Y, outfit: 'dark_leather',    facing: 'right', expression: 'calm',    action: 'guitar_back_walk',  prop: 'guitar_back', frame: 2 });
+// 4. 书桌写字 (坐姿+桌本+持笔咬合!)
+drawCharacter(lctx, { x: 184, y: row3Y, outfit: 'grey_sweatshirt', facing: 'right', expression: 'calm',    action: 'desk_write',        prop: 'pen_notebook', frame: 0 });
+// 5. 侧面走路 4 关键帧 (Contact / Down / Passing 屈膝 / Up 摆臂 — 零剪刀腿!)
+drawCharacter(lctx, { x: 238, y: row3Y, outfit: 'blue_sleeveless', facing: 'right', expression: 'happy',   action: 'walk', prop: 'none', frame: 0 });
+drawCharacter(lctx, { x: 270, y: row3Y, outfit: 'blue_sleeveless', facing: 'right', expression: 'happy',   action: 'walk', prop: 'none', frame: 2 });
+drawCharacter(lctx, { x: 302, y: row3Y, outfit: 'blue_sleeveless', facing: 'right', expression: 'happy',   action: 'walk', prop: 'none', frame: 4 });
+drawCharacter(lctx, { x: 334, y: row3Y, outfit: 'blue_sleeveless', facing: 'right', expression: 'happy',   action: 'walk', prop: 'none', frame: 6 });
+// 6. 扯下红丝带 ("不要再蒙着眼")
+drawCharacter(lctx, { x: 374, y: row3Y, outfit: 'dark_leather',    facing: 'front', expression: 'fierce',  action: 'remove_blindfold', prop: 'blindfold_red' });
+// 7. 举小白熊信物 (Photo 10)
+drawCharacter(lctx, { x: 414, y: row3Y, outfit: 'blue_sleeveless', facing: 'front', expression: 'happy',   action: 'hold_bear', prop: 'bear_plush' });
+// 8. 挥手 / 仰望星河
+drawCharacter(lctx, { x: 452, y: row3Y, outfit: 'blue_sequin',     facing: 'front', expression: 'happy',   action: 'wave', prop: 'none', frame: 0 });
+
+// ============================================================================
+// EXACT x4 INTEGER UPSCALE TO 1920x1080 (imageSmoothingEnabled = false!)
+// ============================================================================
+const out = document.getElementById('out');
+const ctx = out.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+ctx.webkitImageSmoothingEnabled = false;
+ctx.drawImage(low, 0, 0, LW, LH, 0, 0, 1920, 1080);
+
+// Crisp legible studio labels overlaid cleanly on the panel headers & footers
+ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+ctx.fillStyle = '#F4F0E8';
+ctx.fillText('《黑马》MV 像素角色设定图  |  主角：李荣浩（6套舞台妆造 + 日常服）& 黑马图腾  |  严格 32 色 · 整数倍零混像素', 24, 38);
+
+ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+ctx.fillStyle = '#F7D68B';
+ctx.fillText('A. 三视图（正 / 右侧 / 背+背吉他 / 左侧）& 3D转身关键帧', 32, 95);
+ctx.fillText('B. 表情特写表（×2 像素放大校验单眼皮神态与蒙眼道具）', 904, 95);
+ctx.fillText('C. 全部 6 套巡演妆造 + 日常 Past 造型 + 伴生角色档案（对照 14 张参考图）', 32, 435);
+ctx.fillText('D. 关键动作防穿模校验（正/侧弹吉他 · 背吉他 · 书桌写字 · 4帧屈膝步态 · 扯红丝带 · 举熊 · 挥手）', 32, 771);
+
+ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
+ctx.fillStyle = '#354150';
+ctx.textAlign = 'center';
+
+// Panel A labels
+[['正面', 28], ['右侧面', 66], ['背面(背琴)', 104], ['左侧面', 142], ['3D转身', 187]].forEach(([t, lx]) => {
+  ctx.fillText(t, lx * SCALE, 396);
+});
+
+// Panel B expression labels
+exprList.forEach((item, i) => {
+  ctx.fillText(item.label, (242 + i * 35) * SCALE, 396);
+});
+
+// Panel C outfit labels
+[
+  ['① 蓝条纹无袖', 30], ['② 黑战甲+雕花琴', 82], ['③ 白衫红裤+白琴', 144],
+  ['④ 奶绿墨绿领带', 204], ['⑤ 冰蓝亮片+粉琴', 262], ['⑥ 暗棕皮风衣', 322],
+  ['日常 灰卫衣秋千', 376], ['黑马图腾 & 小白熊', 444]
+].forEach(([t, lx]) => ctx.fillText(t, lx * SCALE, 732));
+
+// Panel D action labels
+[
+  ['正面木吉他', 28], ['侧面电吉他', 76], ['背吉他行走', 132], ['书桌写字', 184],
+  ['步态① 迈步', 238], ['步态② 屈膝', 270], ['步态③ 交替', 302], ['步态④ 屈膝', 334],
+  ['扯红丝带', 374], ['举小白熊', 414], ['舞台挥手', 452]
+].forEach(([t, lx]) => ctx.fillText(t, lx * SCALE, 1068));
+</script>
+</body>
+</html>

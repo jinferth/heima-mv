@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Style 04 - Classic Cel-Shaded Hand-Drawn Anime v2</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 1920px; height: 1080px; background: #1c2834; }
+canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="scene_data.js"></script>
+<script>
+// Style 4 v2: Classic Cel-Shaded Anime — Painterly volumetric anime clouds (flat atmospheric bottoms & smooth
+// cauliflower crests, zero "row of circles"!), seamless equine cel anatomy, sharp backlit rim-light & 35mm halation!
+const W = 1920, H = 1080;
+const { createRNG, createNoise, hp, traceSmoothClosed, traceSmoothOpen, HORSE, SCENE } = window.HEIMA;
+const rng = createRNG(20240429);
+const ctx = document.getElementById('out').getContext('2d');
+const tracePoly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); c.closePath(); };
+
+// 1. SKY
+const skyG = ctx.createLinearGradient(0, 0, W, H * 0.72);
+skyG.addColorStop(0.0, '#1C2E3E'); skyG.addColorStop(0.32, '#344E62');
+skyG.addColorStop(0.58, '#6B7E8A'); skyG.addColorStop(0.78, '#DF9D52'); skyG.addColorStop(1.0, '#F7CE7D');
+ctx.fillStyle = skyG; ctx.fillRect(0, 0, W, H);
+
+const sunGlow = ctx.createRadialGradient(SCENE.sun.x, SCENE.sun.y, 20, SCENE.sun.x, SCENE.sun.y, 940);
+sunGlow.addColorStop(0.0, 'rgba(255, 250, 232, 0.96)'); sunGlow.addColorStop(0.14, 'rgba(255, 224, 146, 0.78)');
+sunGlow.addColorStop(0.38, 'rgba(235, 152, 74, 0.42)'); sunGlow.addColorStop(0.70, 'rgba(182, 102, 54, 0.12)');
+sunGlow.addColorStop(1.0, 'rgba(30, 48, 64, 0)');
+ctx.fillStyle = sunGlow; ctx.fillRect(0, 0, W, H);
+
+const coldCast = ctx.createRadialGradient(260, 220, 60, 260, 220, 820);
+coldCast.addColorStop(0, 'rgba(22, 36, 48, 0.62)'); coldCast.addColorStop(0.6, 'rgba(42, 60, 74, 0.24)'); coldCast.addColorStop(1, 'rgba(42, 60, 74, 0)');
+ctx.fillStyle = coldCast; ctx.fillRect(0, 0, W, H);
+
+// Stars
+for (const [sx, sy, sr] of SCENE.stars) {
+  ctx.save(); ctx.fillStyle = '#FFF8E2'; ctx.globalAlpha = 0.86;
+  ctx.beginPath(); ctx.arc(sx, sy, sr * 0.9, 0, Math.PI * 2); ctx.fill();
+  if (sr >= 2.0) {
+    ctx.strokeStyle = 'rgba(255, 248, 224, 0.65)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(sx - sr * 4.5, sy); ctx.lineTo(sx + sr * 4.5, sy);
+    ctx.moveTo(sx, sy - sr * 4.5); ctx.lineTo(sx, sy + sr * 4.5); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 2. TRUE PAINTERLY VOLUMETRIC ANIME CLOUDS (Unified silhouette clipped + smooth gouache lighting gradient!)
+function drawVolumetricAnimeCloud(cx, cy, rx, ry, isWarm) {
+  function traceCloudPath(c, ox = 0, oy = 0, scale = 1) {
+    const base = cy + oy + ry * 0.44 * scale;
+    const w = rx * scale, h = ry * scale;
+    c.beginPath();
+    c.moveTo(cx + ox - w * 0.92, base);
+    c.bezierCurveTo(cx + ox - w * 1.05, base - h * 0.55, cx + ox - w * 0.68, cy + oy - h * 0.68, cx + ox - w * 0.42, cy + oy - h * 0.46);
+    c.bezierCurveTo(cx + ox - w * 0.34, cy + oy - h * 1.08, cx + ox + w * 0.22, cy + oy - h * 1.12, cx + ox + w * 0.36, cy + oy - h * 0.50);
+    c.bezierCurveTo(cx + ox + w * 0.64, cy + oy - h * 0.78, cx + ox + w * 1.05, base - h * 0.56, cx + ox + w * 0.92, base);
+    c.quadraticCurveTo(cx + ox, base + h * 0.14, cx + ox - w * 0.92, base);
+    c.closePath();
+  }
+  ctx.save();
+  traceCloudPath(ctx);
+  ctx.clip();
+  // Smooth vertical-diagonal gouache shading inside unified cloud silhouette!
+  const cg = ctx.createLinearGradient(cx - rx * 0.5, cy + ry * 0.55, cx + rx * 0.45, cy - ry * 0.95);
+  if (isWarm) {
+    cg.addColorStop(0.0, '#7D4834');
+    cg.addColorStop(0.32, '#C97843');
+    cg.addColorStop(0.68, '#F6C677');
+    cg.addColorStop(1.0, '#FFF7DF');
+  } else {
+    cg.addColorStop(0.0, '#223240');
+    cg.addColorStop(0.45, '#3E5365');
+    cg.addColorStop(0.82, '#6A7F90');
+    cg.addColorStop(1.0, cx > 540 ? '#E3B073' : '#96A9B6');
+  }
+  ctx.fillStyle = cg;
+  ctx.fillRect(cx - rx * 1.2, cy - ry * 1.3, rx * 2.4, ry * 2.4);
+
+  // Sculpted secondary sunlit billowing ridge inside cloud
+  const hiG = ctx.createRadialGradient(cx + rx * 0.18, cy - ry * 0.38, 10, cx + rx * 0.12, cy - ry * 0.2, rx * 0.72);
+  hiG.addColorStop(0, isWarm ? 'rgba(255, 250, 228, 0.72)' : (cx > 540 ? 'rgba(248, 198, 118, 0.38)' : 'rgba(182, 198, 208, 0.34)'));
+  hiG.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hiG;
+  ctx.fillRect(cx - rx * 1.2, cy - ry * 1.3, rx * 2.4, ry * 2.4);
+  ctx.restore();
+}
+for (const c of SCENE.leftClouds) drawVolumetricAnimeCloud(c.x, c.y, c.rx, c.ry, false);
+for (const c of SCENE.rightClouds) drawVolumetricAnimeCloud(c.x, c.y, c.rx, c.ry, true);
+
+// 3. GOD-RAYS
+ctx.save(); ctx.globalCompositeOperation = 'screen';
+for (const beam of SCENE.sunbeams) {
+  const gr = ctx.createLinearGradient(SCENE.sun.x, SCENE.sun.y, beam[1][0], beam[1][1]);
+  gr.addColorStop(0.0, 'rgba(255, 242, 198, 0.28)'); gr.addColorStop(0.55, 'rgba(246, 196, 110, 0.11)'); gr.addColorStop(1.0, 'rgba(246, 196, 110, 0)');
+  ctx.fillStyle = gr; tracePoly(ctx, beam); ctx.fill();
+}
+ctx.restore();
+
+// 4. SEAMLESS HILLS, STAGGERED VILLAGE & RAIN MIST
+const farG = ctx.createLinearGradient(0, 580, W, 680);
+farG.addColorStop(0, '#445869'); farG.addColorStop(0.55, '#687680'); farG.addColorStop(1, '#B7885C');
+tracePoly(ctx, SCENE.farRidge); ctx.fillStyle = farG; ctx.fill();
+
+const leftHillG = ctx.createLinearGradient(0, 680, 0, 880);
+leftHillG.addColorStop(0, '#3C5060'); leftHillG.addColorStop(1, '#263440');
+tracePoly(ctx, SCENE.midHillCold); ctx.fillStyle = leftHillG; ctx.fill();
+
+for (const t of SCENE.villageTrees) {
+  ctx.fillStyle = '#253440'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
+}
+for (const h of SCENE.village) {
+  ctx.fillStyle = '#5A6A76'; ctx.fillRect(h.x, h.y, h.w, h.h);
+  ctx.fillStyle = '#404F5B'; ctx.fillRect(h.x, h.y, h.w * 0.42, h.h);
+  ctx.beginPath();
+  ctx.moveTo(h.x - 9, h.y + 3);
+  if (h.type === 'hip') { ctx.lineTo(h.x + 11, h.y - h.roofH); ctx.lineTo(h.x + h.w - 11, h.y - h.roofH); }
+  else ctx.lineTo(h.x + h.w * 0.5, h.y - h.roofH);
+  ctx.lineTo(h.x + h.w + 9, h.y + 3); ctx.closePath();
+  ctx.fillStyle = '#25323D'; ctx.fill();
+  ctx.strokeStyle = '#18212A'; ctx.lineWidth = 1.5; ctx.stroke();
+  if (h.chimney) { ctx.fillStyle = '#2A3642'; ctx.fillRect(h.x + h.w - 18, h.y - h.roofH - 10, 8, 16); }
+  if (h.lit) {
+    const wx = h.x + h.w * 0.46, wy = h.y + h.h * 0.34;
+    const wg = ctx.createRadialGradient(wx + 4, wy + 5, 1, wx + 4, wy + 5, 22);
+    wg.addColorStop(0, 'rgba(255, 220, 128, 0.72)'); wg.addColorStop(1, 'rgba(255, 190, 90, 0)');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(wx + 4, wy + 5, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFE299'; ctx.fillRect(wx, wy, 8, 10);
+  }
+}
+ctx.save(); ctx.strokeStyle = 'rgba(198, 214, 226, 0.28)'; ctx.lineWidth = 1.2;
+for (let i = 0; i < 85; i++) { const rx = 20 + rng() * 640, ry = 240 + rng() * 450, len = 45 + rng() * 65; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - len * 0.25, ry + len); ctx.stroke(); }
+const mistG = ctx.createLinearGradient(0, 680, 0, 810);
+mistG.addColorStop(0, 'rgba(165, 182, 194, 0.30)'); mistG.addColorStop(1, 'rgba(165, 182, 194, 0)');
+ctx.fillStyle = mistG; ctx.fillRect(0, 680, 920, 130); ctx.restore();
+
+// Seamless warm hills & steppe
+const rightHillG = ctx.createLinearGradient(180, 740, 1850, 660);
+rightHillG.addColorStop(0, '#495256'); rightHillG.addColorStop(0.35, '#8A633C'); rightHillG.addColorStop(0.7, '#C48A45'); rightHillG.addColorStop(1, '#E5B25C');
+tracePoly(ctx, SCENE.midHillWarm); ctx.fillStyle = rightHillG; ctx.fill();
+
+const steppeG = ctx.createLinearGradient(120, 740, 1820, 860);
+steppeG.addColorStop(0, '#4E4B45'); steppeG.addColorStop(0.35, '#8A6B42'); steppeG.addColorStop(0.7, '#CE9446'); steppeG.addColorStop(1, '#EAC06E');
+tracePoly(ctx, SCENE.steppeMid); ctx.fillStyle = steppeG; ctx.fill();
+ctx.save(); tracePoly(ctx, SCENE.steppeMid); ctx.clip();
+ctx.fillStyle = 'rgba(34, 38, 46, 0.24)'; ctx.beginPath(); ctx.ellipse(420, 825, 420, 72, -0.05, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = 'rgba(252, 218, 136, 0.40)'; ctx.lineWidth = 2.0;
+for (let i = 0; i < 110; i++) { const gx = 760 + rng() * 1160, gy = 735 + rng() * 170; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx - 18, gy - 8, gx - 34, gy - 14); ctx.stroke(); }
+ctx.restore();
+
+// Hero Cliff Ridge
+tracePoly(ctx, SCENE.heroRidge); ctx.fillStyle = '#3B3028'; ctx.fill();
+ctx.save(); tracePoly(ctx, SCENE.heroRidge); ctx.clip();
+ctx.fillStyle = '#231D1A'; ctx.fillRect(0, 910, W, 180);
+ctx.fillStyle = '#75583D'; ctx.beginPath();
+ctx.moveTo(740, 880); ctx.lineTo(980, 846); ctx.lineTo(1265, 868); ctx.lineTo(1420, 908); ctx.lineTo(1290, 922); ctx.lineTo(1060, 888); ctx.lineTo(835, 902); ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#C99652'; ctx.beginPath();
+ctx.moveTo(865, 856); ctx.lineTo(980, 846); ctx.lineTo(1185, 858); ctx.lineTo(1265, 868); ctx.lineTo(1140, 872); ctx.lineTo(980, 860); ctx.closePath(); ctx.fill();
+ctx.restore();
+ctx.save(); ctx.strokeStyle = '#151215'; ctx.lineWidth = 3.0;
+ctx.beginPath(); SCENE.heroRidge.slice(0, 13).forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke(); ctx.restore();
+
+// 5. HERO BLACK HORSE v2 — SEAMLESS CEL-SHADED ANIME LAYER!
+ctx.save(); ctx.fillStyle = 'rgba(14, 12, 16, 0.56)';
+ctx.beginPath(); ctx.ellipse(1065, 866, 174, 18, -0.04, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+
+function drawCelPart(pts, fillCol, inkW = 3.6) {
+  traceSmoothClosed(ctx, pts, hp); ctx.fillStyle = fillCol; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = inkW; ctx.strokeStyle = '#101016'; ctx.stroke();
+}
+drawCelPart(HORSE.farHindLeg, '#151821', 3.4);
+drawCelPart(HORSE.farForeLeg, '#151821', 3.4);
+drawCelPart(HORSE.tailMain, '#1B1F29', 3.4);
+drawCelPart(HORSE.maneMass, '#181C25', 3.4);
+drawCelPart(HORSE.body, '#202530', 3.8);
+
+ctx.save();
+traceSmoothClosed(ctx, HORSE.body, hp); ctx.clip();
+// Mid-light muscular cel plane
+ctx.fillStyle = '#313949';
+ctx.beginPath();
+[[698, 114], [756, 116], [858, 224], [786, 214], [724, 178], [666, 250], [652, 360], [656, 440], [668, 534], [612, 540], [568, 412], [588, 304], [486, 294], [250, 324], [252, 298], [486, 278], [608, 162]].forEach((p, i) => {
+  const g = hp(p[0], p[1]); i === 0 ? ctx.moveTo(g[0], g[1]) : ctx.lineTo(g[0], g[1]);
+});
+ctx.closePath(); ctx.fill();
+// Hard-edged deep shadow planes
+ctx.fillStyle = '#12151C';
+for (const sp of HORSE.shadowPlanes) { traceSmoothClosed(ctx, sp, hp); ctx.fill(); }
+// Backlit golden cel rim band
+ctx.strokeStyle = '#FFD378'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+for (let c = 0; c < 5; c++) {
+  const P = HORSE.rimLightCurves[c].map(p => hp(p[0], p[1]));
+  ctx.beginPath(); P.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+}
+ctx.restore();
+
+// Crisp outer ink & anatomical inner creases (NO closed shoulder seam!)
+traceSmoothClosed(ctx, HORSE.body, hp);
+ctx.strokeStyle = '#0F1016'; ctx.lineWidth = 3.8; ctx.stroke();
+for (const cr of HORSE.innerCreases) {
+  traceSmoothOpen(ctx, cr, hp); ctx.strokeStyle = '#0F1016'; ctx.lineWidth = 2.6; ctx.stroke();
+}
+drawCelPart(HORSE.farEar, '#141720', 3.0);
+drawCelPart(HORSE.forelock, '#181C25', 3.0);
+for (const wisp of HORSE.tailWisps) {
+  traceSmoothOpen(ctx, wisp, hp); ctx.strokeStyle = '#141720'; ctx.lineWidth = 2.8; ctx.stroke();
+}
+
+// Incandescent backlit white-gold anime key-light rim
+ctx.save();
+ctx.shadowColor = 'rgba(255, 206, 102, 0.85)'; ctx.shadowBlur = 12;
+ctx.strokeStyle = '#FFF3CE'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+for (const curve of HORSE.rimLightCurves) {
+  const P = curve.map(p => hp(p[0], p[1]));
+  ctx.beginPath(); P.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+}
+ctx.restore();
+
+// Snapped hemp bridle & eye
+ctx.save();
+const reinP = HORSE.snappedRein.map(p => hp(p[0], p[1]));
+ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+ctx.strokeStyle = '#181412'; ctx.lineWidth = 8.5; ctx.beginPath(); reinP.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+ctx.strokeStyle = '#C99B5A'; ctx.lineWidth = 5.0; ctx.beginPath(); reinP.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+ctx.strokeStyle = '#FFE4A6'; ctx.lineWidth = 1.6; ctx.beginPath(); reinP.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1] - 1.5) : ctx.lineTo(p[0], p[1] - 1.5)); ctx.stroke();
+for (const fr of HORSE.reinFrays) { const A = hp(fr[0][0], fr[0][1]), B = hp(fr[1][0], fr[1][1]); ctx.strokeStyle = '#D5A967'; ctx.lineWidth = 2.0; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+const eyeP = hp(HORSE.eye.x, HORSE.eye.y);
+ctx.fillStyle = '#0D0E12'; ctx.beginPath(); ctx.ellipse(eyeP[0], eyeP[1], 7.5, 4.8, 0.25, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#F5B952'; ctx.beginPath(); ctx.arc(eyeP[0] + 1, eyeP[1], 3.2, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(eyeP[0] + 2.2, eyeP[1] - 1.4, 1.7, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+
+// 6. FOREGROUND GRASS, BOKEH & 35MM FILM GRAIN
+tracePoly(ctx, SCENE.fgBank); ctx.fillStyle = '#18161A'; ctx.fill();
+for (let i = 0; i < 165; i++) {
+  const gx = rng() * W, gy = 925 + rng() * 155;
+  if (gx > 910 && gx < 1295 && gy < 970) continue;
+  const h = 44 + rng() * 125, lean = -(26 + rng() * 62);
+  ctx.strokeStyle = gx > 1120 && rng() > 0.55 ? '#9E733B' : '#16161C';
+  ctx.lineWidth = 2.4 + rng() * 3.0;
+  ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.45, gy - h * 0.6, gx + lean, gy - h); ctx.stroke();
+  if (gx > 1100 && rng() > 0.55) { ctx.strokeStyle = 'rgba(255, 224, 146, 0.72)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(gx + lean * 0.45, gy - h * 0.55); ctx.lineTo(gx + lean, gy - h); ctx.stroke(); }
+}
+ctx.save(); ctx.globalCompositeOperation = 'screen';
+for (let i = 0; i < 55; i++) {
+  const dx = 880 + rng() * 1000, dy = 420 + rng() * 520, r = 1.5 + rng() * 5.0;
+  const bg = ctx.createRadialGradient(dx, dy, 0, dx, dy, r * 2.5);
+  bg.addColorStop(0, 'rgba(255, 244, 200, 0.85)'); bg.addColorStop(0.5, 'rgba(248, 198, 108, 0.28)'); bg.addColorStop(1, 'rgba(248, 198, 108, 0)');
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(dx, dy, r * 2.5, 0, Math.PI * 2); ctx.fill();
+}
+const hal = ctx.createRadialGradient(SCENE.sun.x, SCENE.sun.y, 10, SCENE.sun.x, SCENE.sun.y, 380);
+hal.addColorStop(0, 'rgba(255, 246, 214, 0.35)'); hal.addColorStop(0.45, 'rgba(245, 174, 88, 0.12)'); hal.addColorStop(1, 'rgba(245, 174, 88, 0)');
+ctx.fillStyle = hal; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+const grain = document.createElement('canvas'); grain.width = 180; grain.height = 180;
+const gctx = grain.getContext('2d'), grng = createRNG(404), gimg = gctx.createImageData(180, 180);
+for (let i = 0; i < 180 * 180; i++) { const v = grng() > 0.5 ? 255 : 0; gimg.data[i * 4] = v; gimg.data[i * 4 + 1] = v; gimg.data[i * 4 + 2] = v; gimg.data[i * 4 + 3] = Math.floor(grng() * 14); }
+gctx.putImageData(gimg, 0, 0);
+ctx.fillStyle = ctx.createPattern(grain, 'repeat'); ctx.fillRect(0, 0, W, H);
+const vig = ctx.createRadialGradient(W * 0.56, H * 0.48, 480, W * 0.5, H * 0.5, 1180);
+vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(12,16,22,0.34)');
+ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>

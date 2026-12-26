@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Style 02 - Paper Collage Picture Book v2 (Fine Fibrous Cardstock & Scalloped Clouds)</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 1920px; height: 1080px; background: #d9ccb4; }
+canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="scene_data.js"></script>
+<script>
+// Style 2 v2: Paper Collage Picture Book — Fine fibrous cardstock & vintage newsprint (zero polka-dots!),
+// scalloped cumulus paper cutouts, organic curved grass cutouts, crisp white borders & studio shadows!
+const W = 1920, H = 1080;
+const { createRNG, createNoise, hp, traceSmoothClosed, HORSE, SCENE } = window.HEIMA;
+const rng = createRNG(20240427);
+const noise = createNoise(8602);
+const ctx = document.getElementById('out').getContext('2d');
+
+// Authentic fine fibrous cardstock / aged newsprint texture (smooth pulp noise, NO polka dots!)
+function createPaperPattern(baseHex, fiberAmt, isNewsprint = false, seed = 10) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const p = c.getContext('2d');
+  const r = createRNG(seed);
+  const n = createNoise(seed * 31);
+  p.fillStyle = baseHex;
+  p.fillRect(0, 0, 256, 256);
+
+  // Subtle fine-grain cotton/kraft cardstock surface variation
+  const img = p.getImageData(0, 0, 256, 256);
+  const d = img.data;
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const idx = (y * 256 + x) * 4;
+      const g = (n.fbm(x * 0.08, y * 0.08, 3) - 0.5) * 26 * fiberAmt + (r() - 0.5) * 14 * fiberAmt;
+      d[idx]     = Math.max(0, Math.min(255, d[idx] + g));
+      d[idx + 1] = Math.max(0, Math.min(255, d[idx + 1] + g));
+      d[idx + 2] = Math.max(0, Math.min(255, d[idx + 2] + g * 0.9));
+    }
+  }
+  p.putImageData(img, 0, 0);
+
+  // Delicate organic cellulose fibers
+  p.lineWidth = 0.7;
+  for (let i = 0; i < 190; i++) {
+    const x = r() * 256, y = r() * 256, len = 5 + r() * 14, ang = r() * Math.PI * 2;
+    p.strokeStyle = r() > 0.5 ? `rgba(255,248,236,${0.14 * fiberAmt})` : `rgba(52,38,24,${0.12 * fiberAmt})`;
+    p.beginPath(); p.moveTo(x, y); p.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); p.stroke();
+  }
+  if (isNewsprint) {
+    p.fillStyle = 'rgba(56, 48, 38, 0.075)';
+    for (let col = 0; col < 3; col++) {
+      const cx = 14 + col * 82;
+      for (let row = 0; row < 25; row++) p.fillRect(cx, 8 + row * 10, 50 + r() * 20, 2.0);
+      p.fillRect(cx + 76, 0, 1, 256);
+    }
+  }
+  return ctx.createPattern(c, 'repeat');
+}
+
+function tornPolygon(pts, roughness = 4.5, step = 13) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const onEdge = (a[0] <= 1 && b[0] <= 1) || (a[0] >= W - 1 && b[0] >= W - 1) || (a[1] >= H - 1 && b[1] >= H - 1);
+    if (onEdge || dist < step) { out.push(a); continue; }
+    const steps = Math.max(2, Math.floor(dist / step));
+    const nx = -(b[1] - a[1]) / dist, ny = (b[0] - a[0]) / dist;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const jit = (rng() - 0.5) * 2 * roughness;
+      out.push([a[0] + (b[0] - a[0]) * t + nx * jit, a[1] + (b[1] - a[1]) * t + ny * jit]);
+    }
+  }
+  return out;
+}
+function tracePoly(c, pts) {
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.closePath();
+}
+
+function drawTornLayer(pts, fillStyle, opts = {}) {
+  const { roughness = 4.5, step = 14, shadowBlur = 16, shadowX = -6, shadowY = 10, shadowAlpha = 0.34, pulpColor = '#F4ECDD', pulpWidth = 6 } = opts;
+  const torn = tornPolygon(pts, roughness, step);
+  ctx.save();
+  ctx.shadowColor = `rgba(26,18,12,${shadowAlpha})`;
+  ctx.shadowBlur = shadowBlur; ctx.shadowOffsetX = shadowX; ctx.shadowOffsetY = shadowY;
+  tracePoly(ctx, torn);
+  ctx.fillStyle = pulpColor; ctx.fill();
+  ctx.lineWidth = pulpWidth; ctx.strokeStyle = pulpColor; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.shadowColor = 'transparent';
+  ctx.save();
+  tracePoly(ctx, torn); ctx.clip();
+  ctx.fillStyle = fillStyle; ctx.fillRect(-20, -20, W + 40, H + 40);
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawCutoutPath(pathFn, fillStyle, opts = {}) {
+  const { borderWidth = 8, borderColor = '#F6F0E4', shadowBlur = 16, shadowX = -7, shadowY = 10, shadowAlpha = 0.36 } = opts;
+  ctx.save();
+  ctx.shadowColor = `rgba(24,18,12,${shadowAlpha})`;
+  ctx.shadowBlur = shadowBlur; ctx.shadowOffsetX = shadowX; ctx.shadowOffsetY = shadowY;
+  pathFn(ctx);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.lineWidth = borderWidth * 2; ctx.strokeStyle = borderColor; ctx.stroke();
+  ctx.fillStyle = borderColor; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  pathFn(ctx); ctx.fillStyle = fillStyle; ctx.fill();
+  ctx.restore();
+}
+
+// Scalloped organic cumulus paper cloud silhouette!
+function traceScallopedCloud(c, cx, cy, rx, ry) {
+  c.beginPath();
+  const base = cy + ry * 0.42;
+  c.moveTo(cx - rx * 0.88, base);
+  c.bezierCurveTo(cx - rx * 1.04, base - ry * 0.55, cx - rx * 0.62, cy - ry * 0.65, cx - rx * 0.36, cy - ry * 0.45);
+  c.bezierCurveTo(cx - rx * 0.28, cy - ry * 1.02, cx + rx * 0.24, cy - ry * 1.05, cx + rx * 0.34, cy - ry * 0.48);
+  c.bezierCurveTo(cx + rx * 0.62, cy - ry * 0.72, cx + rx * 1.04, base - ry * 0.58, cx + rx * 0.88, base);
+  c.quadraticCurveTo(cx, base + ry * 0.14, cx - rx * 0.88, base);
+  c.closePath();
+}
+
+const patNewsprint = createPaperPattern('#DCD2BE', 1.1, true, 11);
+const patColdSky = createPaperPattern('#526778', 1.0, false, 12);
+const patDeepSky = createPaperPattern('#2B3F4F', 1.0, false, 13);
+const patWarmSky = createPaperPattern('#E8A856', 0.9, false, 14);
+const patWarmPeach = createPaperPattern('#F3CC82', 0.85, false, 15);
+const patCreamSun = createPaperPattern('#FAF1D8', 0.8, false, 16);
+const patStormDark = createPaperPattern('#354858', 1.0, false, 17);
+const patStormMid = createPaperPattern('#5C7182', 1.0, false, 18);
+const patCloudWarm = createPaperPattern('#E08A44', 0.95, false, 19);
+const patHillCold = createPaperPattern('#536676', 1.0, false, 20);
+const patHillWarm = createPaperPattern('#BC854B', 1.0, false, 21);
+const patSteppeGold = createPaperPattern('#D8A050', 1.0, false, 22);
+const patKraftCliff = createPaperPattern('#5D4938', 1.25, false, 23);
+const patObsidian = createPaperPattern('#1E2228', 0.8, false, 24);
+const patVillageWall = createPaperPattern('#808D96', 0.9, true, 25);
+const patVillageRoof = createPaperPattern('#364450', 1.0, false, 26);
+
+// 1. SKY COLLAGE
+ctx.fillStyle = patDeepSky; ctx.fillRect(0, 0, W, H);
+drawTornLayer([[0, 0], [890, 0], [720, 740], [0, 740]], patNewsprint, { roughness: 7, shadowX: 6, shadowY: 6, shadowAlpha: 0.22, pulpWidth: 5 });
+ctx.save(); ctx.globalAlpha = 0.58; ctx.fillStyle = patColdSky; ctx.fillRect(0, 0, 960, 740); ctx.restore();
+drawTornLayer([[760, 0], [1920, 0], [1920, 700], [640, 700]], patWarmSky, { roughness: 8, shadowX: -6, shadowY: 6, shadowAlpha: 0.24, pulpWidth: 6 });
+drawTornLayer([[1040, 120], [1920, 80], [1920, 680], [920, 680]], patWarmPeach, { roughness: 7, shadowX: -5, shadowY: 6, shadowAlpha: 0.2, pulpWidth: 5 });
+drawTornLayer([[0, 0], [1920, 0], [1920, 175], [1420, 140], [980, 195], [460, 160], [0, 210]], patDeepSky, { roughness: 6, shadowY: 8, shadowAlpha: 0.3, pulpWidth: 5 });
+
+// Punched paper stars
+for (const [sx, sy, sr] of SCENE.stars) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(15,15,20,0.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = '#FBF2DB';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4, rad = i % 2 === 0 ? sr * 3.2 : sr * 1.25;
+    i === 0 ? ctx.moveTo(sx + Math.cos(ang) * rad, sy + Math.sin(ang) * rad) : ctx.lineTo(sx + Math.cos(ang) * rad, sy + Math.sin(ang) * rad);
+  }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+// 2. SUN & VELLUM RAYS
+drawCutoutPath(c => { c.beginPath(); c.arc(SCENE.sun.x, SCENE.sun.y, 118, 0, Math.PI * 2); }, patWarmPeach, { borderWidth: 6, shadowAlpha: 0.22 });
+drawCutoutPath(c => { c.beginPath(); c.arc(SCENE.sun.x, SCENE.sun.y, 76, 0, Math.PI * 2); }, patCreamSun, { borderWidth: 5, shadowAlpha: 0.18 });
+ctx.save();
+for (const beam of SCENE.sunbeams) {
+  ctx.fillStyle = 'rgba(255, 240, 200, 0.17)'; tracePoly(ctx, beam); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 248, 224, 0.26)'; ctx.lineWidth = 1.8; ctx.stroke();
+}
+ctx.restore();
+
+// 3. SCALLOPED PAPER-CUT CUMULUS CLOUDS
+for (let i = 0; i < SCENE.leftClouds.length; i++) {
+  const cl = SCENE.leftClouds[i];
+  drawCutoutPath(c => traceScallopedCloud(c, cl.x, cl.y, cl.rx, cl.ry), i % 2 === 0 ? patStormDark : patStormMid, {
+    borderWidth: 5.5, borderColor: '#EAE4D8', shadowBlur: 18, shadowX: -5, shadowY: 11, shadowAlpha: 0.34
+  });
+}
+for (let i = 0; i < SCENE.rightClouds.length; i++) {
+  const cl = SCENE.rightClouds[i];
+  drawCutoutPath(c => traceScallopedCloud(c, cl.x, cl.y, cl.rx, cl.ry), i % 2 === 0 ? patCloudWarm : patWarmPeach, {
+    borderWidth: 5.5, borderColor: '#FFF5E1', shadowBlur: 16, shadowX: -6, shadowY: 10, shadowAlpha: 0.26
+  });
+}
+
+// 4. HILLS & STAGGERED VILLAGE CUTOUTS
+drawTornLayer(SCENE.farRidge, patStormMid, { roughness: 5, shadowY: -6, shadowAlpha: 0.24, pulpWidth: 4 });
+drawTornLayer(SCENE.midHillCold, patHillCold, { roughness: 6, shadowY: -8, shadowAlpha: 0.32, pulpWidth: 5 });
+
+for (const t of SCENE.villageTrees) {
+  drawCutoutPath(c => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, Math.PI * 2); }, patStormDark, { borderWidth: 3.5, borderColor: '#E8E1D3', shadowBlur: 8, shadowY: 4 });
+}
+for (const h of SCENE.village) {
+  drawCutoutPath(c => {
+    c.beginPath();
+    c.moveTo(h.x - 9, h.y + 4);
+    if (h.type === 'hip') { c.lineTo(h.x + 12, h.y - h.roofH); c.lineTo(h.x + h.w - 12, h.y - h.roofH); }
+    else c.lineTo(h.x + h.w / 2, h.y - h.roofH);
+    c.lineTo(h.x + h.w + 9, h.y + 4); c.lineTo(h.x + h.w, h.y + 4); c.lineTo(h.x + h.w, h.y + h.h); c.lineTo(h.x, h.y + h.h); c.lineTo(h.x, h.y + 4);
+    c.closePath();
+  }, patVillageWall, { borderWidth: 4.5, borderColor: '#EDE7DB', shadowBlur: 10, shadowX: -3, shadowY: 6, shadowAlpha: 0.34 });
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(h.x - 9, h.y + 4);
+  if (h.type === 'hip') { ctx.lineTo(h.x + 12, h.y - h.roofH); ctx.lineTo(h.x + h.w - 12, h.y - h.roofH); }
+  else ctx.lineTo(h.x + h.w / 2, h.y - h.roofH);
+  ctx.lineTo(h.x + h.w + 9, h.y + 4); ctx.closePath();
+  ctx.fillStyle = patVillageRoof; ctx.fill();
+  if (h.lit) { ctx.fillStyle = '#F4C15E'; ctx.fillRect(h.x + h.w * 0.42, h.y + h.h * 0.34, 10, 12); }
+  ctx.restore();
+}
+// Stitched dashed rain threads
+ctx.save(); ctx.strokeStyle = 'rgba(235, 240, 244, 0.38)'; ctx.lineWidth = 1.6; ctx.setLineDash([12, 14]);
+for (let i = 0; i < 28; i++) { const rx = 40 + rng() * 560, ry = 290 + rng() * 340; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 30, ry + 112); ctx.stroke(); }
+ctx.restore();
+
+drawTornLayer(SCENE.midHillWarm, patHillWarm, { roughness: 6, shadowY: -8, shadowAlpha: 0.32, pulpWidth: 6 });
+drawTornLayer(SCENE.steppeMid, patSteppeGold, { roughness: 7, shadowY: -10, shadowAlpha: 0.36, pulpWidth: 7 });
+drawTornLayer(SCENE.heroRidge, patKraftCliff, { roughness: 8, shadowBlur: 26, shadowX: -8, shadowY: -12, shadowAlpha: 0.44, pulpWidth: 8, pulpColor: '#EFE4CE' });
+
+// 5. HERO BLACK HORSE v2 CUTOUT (Unified silhouette, smooth white scissor halo, layered cardstock!)
+ctx.save(); ctx.fillStyle = 'rgba(24, 16, 10, 0.36)';
+ctx.beginPath(); ctx.ellipse(1065, 868, 178, 22, -0.04, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+
+const horseParts = [HORSE.farHindLeg, HORSE.farForeLeg, HORSE.tailMain, HORSE.maneMass, HORSE.body, HORSE.farEar, HORSE.forelock];
+ctx.save();
+ctx.shadowColor = 'rgba(22, 14, 10, 0.48)'; ctx.shadowBlur = 26; ctx.shadowOffsetX = -14; ctx.shadowOffsetY = 16;
+ctx.lineWidth = 15; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+ctx.strokeStyle = '#F7F1E4'; ctx.fillStyle = '#F7F1E4';
+for (const p of horseParts) { traceSmoothClosed(ctx, p, hp); ctx.stroke(); ctx.fill(); }
+ctx.restore();
+
+function fillPart(pts, style, shad = false) {
+  ctx.save();
+  if (shad) { ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 8; ctx.shadowOffsetX = -3; ctx.shadowOffsetY = 4; }
+  traceSmoothClosed(ctx, pts, hp); ctx.fillStyle = style; ctx.fill(); ctx.restore();
+}
+fillPart(HORSE.farHindLeg, '#14171C');
+fillPart(HORSE.farForeLeg, '#14171C');
+fillPart(HORSE.tailMain, '#191D24');
+fillPart(HORSE.maneMass, '#171B22', true);
+fillPart(HORSE.body, patObsidian);
+fillPart(HORSE.farEar, '#14171C');
+for (const sp of HORSE.shadowPlanes) fillPart(sp, 'rgba(10,12,16,0.38)');
+fillPart(HORSE.forelock, '#191D24', true);
+
+// Gold-foil paper rim strips
+ctx.save(); ctx.strokeStyle = '#F4C162'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+for (const curve of HORSE.rimLightCurves) {
+  const P = curve.map(p => hp(p[0], p[1]));
+  ctx.beginPath(); P.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+}
+// Snapped hemp cord cutout
+const reinP = HORSE.snappedRein.map(p => hp(p[0], p[1]));
+const tRein = c => { c.beginPath(); reinP.forEach((p, i) => i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); };
+ctx.shadowColor = 'rgba(20,14,10,0.38)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 6;
+ctx.lineJoin = 'round'; ctx.strokeStyle = '#F6F0E2'; ctx.lineWidth = 14; tRein(ctx); ctx.stroke();
+ctx.shadowColor = 'transparent';
+ctx.strokeStyle = '#BA8F56'; ctx.lineWidth = 6.5; tRein(ctx); ctx.stroke();
+ctx.strokeStyle = '#8B6538'; ctx.lineWidth = 2.0; ctx.setLineDash([5, 6]); tRein(ctx); ctx.stroke(); ctx.setLineDash([]);
+for (const fr of HORSE.reinFrays) {
+  const A = hp(fr[0][0], fr[0][1]), B = hp(fr[1][0], fr[1][1]);
+  ctx.strokeStyle = '#C99E64'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+}
+const eyeP = hp(HORSE.eye.x, HORSE.eye.y);
+ctx.fillStyle = '#FFF2C8'; ctx.beginPath(); ctx.arc(eyeP[0], eyeP[1], 4.2, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+
+// 6. FOREGROUND CURVED PAPER GRASS CLUMPS (organic windswept clusters instead of straight spikes!)
+drawTornLayer(SCENE.fgBank, '#2A221B', { roughness: 7, shadowBlur: 24, shadowY: -10, shadowAlpha: 0.45, pulpWidth: 6, pulpColor: '#E8DCC6' });
+for (let i = 0; i < 24; i++) {
+  const cx = rng() * W, cy = 965 + rng() * 115;
+  if (cx > 880 && cx < 1300 && cy < 995) continue;
+  const col = cx > 1050 ? (rng() > 0.45 ? '#C48A42' : '#4E3C2B') : '#384148';
+  drawCutoutPath(c => {
+    c.beginPath();
+    c.moveTo(cx - 26, cy + 12);
+    c.quadraticCurveTo(cx - 48, cy - 48, cx - 72, cy - 82);
+    c.quadraticCurveTo(cx - 32, cy - 42, cx - 10, cy - 8);
+    c.quadraticCurveTo(cx - 26, cy - 68, cx - 42, cy - 118);
+    c.quadraticCurveTo(cx - 4, cy - 58, cx + 10, cy - 6);
+    c.quadraticCurveTo(cx - 4, cy - 52, cx - 12, cy - 88);
+    c.quadraticCurveTo(cx + 16, cy - 38, cx + 26, cy + 12);
+    c.closePath();
+  }, col, { borderWidth: 3.5, borderColor: '#F2E9D8', shadowBlur: 10, shadowX: -5, shadowY: 6, shadowAlpha: 0.34 });
+}
+for (let i = 0; i < 32; i++) {
+  const dx = 940 + rng() * 900, dy = 520 + rng() * 380, r = 2.0 + rng() * 4.0;
+  ctx.save(); ctx.shadowColor = 'rgba(30,20,10,0.3)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = rng() > 0.5 ? '#FAE6B2' : '#E7B15A';
+  ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+
+// Center storybook page fold & vignette
+ctx.save();
+ctx.strokeStyle = 'rgba(255,248,235,0.14)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W * 0.5, 0); ctx.lineTo(W * 0.5, H); ctx.stroke();
+ctx.strokeStyle = 'rgba(40,30,20,0.10)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W * 0.5 + 2, 0); ctx.lineTo(W * 0.5 + 2, H); ctx.stroke();
+const vig = ctx.createRadialGradient(W * 0.55, H * 0.45, 440, W * 0.5, H * 0.5, 1180);
+vig.addColorStop(0, 'rgba(255,245,220,0)'); vig.addColorStop(1, 'rgba(38,28,18,0.28)');
+ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+ctx.restore();
+</script>
+</body>
+</html>

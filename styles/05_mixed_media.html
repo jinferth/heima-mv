@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Style 05 - Mixed Media v2 (Diagonal Torn Collage Rift x Raw Pastel x Crisp Cel Horse)</title>
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; width: 1920px; height: 1080px; background: #dfd3be; }
+canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="scene_data.js"></script>
+<script>
+// Style 5 v2: Mixed Media — Dramatic diagonal torn newsprint/risograph collage rift on left colliding with
+// wild golden oil-pastel dawn sky & steppe, anchored by a razor-sharp Cel-Shaded Black Horse with dry-brush ink trails!
+const W = 1920, H = 1080;
+const { createRNG, createNoise, hp, traceSmoothClosed, traceSmoothOpen, HORSE, SCENE } = window.HEIMA;
+const rng = createRNG(20240430);
+const noise = createNoise(8605);
+const ctx = document.getElementById('out').getContext('2d');
+const tracePoly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => i === 0 ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1])); c.closePath(); };
+
+// Clean fine-fiber substrate & authentic risograph halftone (zero polka-dots!)
+function makeSubstrate(baseHex, mode, seed) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const p = c.getContext('2d'), r = createRNG(seed), n = createNoise(seed * 19);
+  p.fillStyle = baseHex; p.fillRect(0, 0, 256, 256);
+  const img = p.getImageData(0, 0, 256, 256), d = img.data;
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const idx = (y * 256 + x) * 4;
+    const g = (n.fbm(x * 0.08, y * 0.08, 3) - 0.5) * 24 + (r() - 0.5) * 14;
+    d[idx] = Math.max(0, Math.min(255, d[idx] + g));
+    d[idx + 1] = Math.max(0, Math.min(255, d[idx + 1] + g));
+    d[idx + 2] = Math.max(0, Math.min(255, d[idx + 2] + g * 0.9));
+  }
+  p.putImageData(img, 0, 0);
+  if (mode === 'halftone') {
+    p.fillStyle = 'rgba(20, 32, 46, 0.16)';
+    for (let y = 3; y < 256; y += 7) for (let x = 3; x < 256; x += 7) {
+      p.beginPath(); p.arc(x + ((y / 7) % 2) * 3.5, y, 1.5, 0, Math.PI * 2); p.fill();
+    }
+  } else if (mode === 'newsprint') {
+    p.fillStyle = 'rgba(52, 46, 40, 0.085)';
+    for (let col = 0; col < 3; col++) {
+      const cx = 12 + col * 84;
+      for (let row = 0; row < 24; row++) p.fillRect(cx, 10 + row * 10, 48 + r() * 22, 2.2);
+      p.fillRect(cx + 76, 0, 1, 256);
+    }
+  }
+  return ctx.createPattern(c, 'repeat');
+}
+
+function tearPoly(pts, rough = 6, step = 14) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const onEdge = (a[0] <= 1 && b[0] <= 1) || (a[0] >= W - 1 && b[0] >= W - 1) || (a[1] >= H - 1 && b[1] >= H - 1);
+    if (onEdge || dist < step) { out.push(a); continue; }
+    const steps = Math.max(2, Math.floor(dist / step));
+    const nx = -(b[1] - a[1]) / dist, ny = (b[0] - a[0]) / dist;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps, jit = (rng() - 0.5) * 2 * rough;
+      out.push([a[0] + (b[0] - a[0]) * t + nx * jit, a[1] + (b[1] - a[1]) * t + ny * jit]);
+    }
+  }
+  return out;
+}
+function drawTornSheet(pts, fill, opts = {}) {
+  const { rough = 6, shadowY = 10, shadowBlur = 16, pulp = '#F3EAD9', pulpW = 6 } = opts;
+  const torn = tearPoly(pts, rough, 14);
+  ctx.save();
+  ctx.shadowColor = 'rgba(24, 18, 12, 0.34)'; ctx.shadowBlur = shadowBlur; ctx.shadowOffsetX = -5; ctx.shadowOffsetY = shadowY;
+  tracePoly(ctx, torn); ctx.fillStyle = pulp; ctx.fill(); ctx.strokeStyle = pulp; ctx.lineWidth = pulpW; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.shadowColor = 'transparent';
+  ctx.save(); tracePoly(ctx, torn); ctx.clip(); ctx.fillStyle = fill; ctx.fillRect(0, 0, W, H); ctx.restore();
+  ctx.restore();
+}
+function pastelSlash(x0, y0, x1, y1, color, width = 16, alpha = 0.55) {
+  const dist = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(6, Math.floor(dist / 3));
+  const nx = -(y1 - y0) / (dist || 1), ny = (x1 - x0) / (dist || 1);
+  ctx.save(); ctx.fillStyle = color;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps, curW = width * (0.35 + 0.65 * Math.sin(t * Math.PI));
+    const bx = x0 + (x1 - x0) * t, by = y0 + (y1 - y0) * t;
+    const nBr = Math.max(3, Math.floor(curW * 0.75));
+    for (let b = 0; b < nBr; b++) {
+      const off = (rng() - 0.5) * curW, px = bx + nx * off, py = by + ny * off;
+      const tooth = noise.noise2D(px * 0.18, py * 0.18);
+      if (tooth > 0.30) { ctx.globalAlpha = alpha * (0.3 + tooth * 0.85); ctx.fillRect(px, py, 1.8 + rng() * 2.6, 1.5 + rng() * 2.2); }
+    }
+  }
+  ctx.restore();
+}
+function traceScallopedCloud(c, cx, cy, rx, ry) {
+  c.beginPath(); const base = cy + ry * 0.42;
+  c.moveTo(cx - rx * 0.88, base);
+  c.bezierCurveTo(cx - rx * 1.04, base - ry * 0.55, cx - rx * 0.62, cy - ry * 0.65, cx - rx * 0.36, cy - ry * 0.45);
+  c.bezierCurveTo(cx - rx * 0.28, cy - ry * 1.02, cx + rx * 0.24, cy - ry * 1.05, cx + rx * 0.34, cy - ry * 0.48);
+  c.bezierCurveTo(cx + rx * 0.62, cy - ry * 0.72, cx + rx * 1.04, base - ry * 0.58, cx + rx * 0.88, base);
+  c.quadraticCurveTo(cx, base + ry * 0.14, cx - rx * 0.88, base); c.closePath();
+}
+
+const patKraft = makeSubstrate('#DFD1B8', 'kraft', 51);
+const patNews = makeSubstrate('#D2C8B6', 'newsprint', 52);
+const patRisoCold = makeSubstrate('#4B6174', 'halftone', 53);
+const patRisoDark = makeSubstrate('#2B3E4F', 'halftone', 54);
+const patRisoGold = makeSubstrate('#D6994B', 'kraft', 55);
+const patCliffKraft = makeSubstrate('#4E3D30', 'kraft', 56);
+
+// 1. BASE KRAFT + WILD DAWN PASTEL SKY ON RIGHT
+ctx.fillStyle = patKraft; ctx.fillRect(0, 0, W, H);
+for (let i = 0; i < 190; i++) {
+  const x = 680 + rng() * 1240, y = 115 + rng() * 550;
+  const distSun = Math.hypot(x - SCENE.sun.x, y - SCENE.sun.y);
+  const col = distSun < 230 ? '#FFF1C7' : (distSun < 500 ? '#F4B956' : (rng() > 0.45 ? '#DE7F3B' : '#C46435'));
+  pastelSlash(x - 95, y + 24, x + 95, y - 24, col, 22 + rng() * 16, 0.38);
+}
+const sunG = ctx.createRadialGradient(SCENE.sun.x, SCENE.sun.y, 18, SCENE.sun.x, SCENE.sun.y, 290);
+sunG.addColorStop(0, 'rgba(255, 250, 228, 0.96)'); sunG.addColorStop(0.42, 'rgba(250, 204, 112, 0.62)'); sunG.addColorStop(1, 'rgba(240, 152, 70, 0)');
+ctx.fillStyle = sunG; ctx.beginPath(); ctx.arc(SCENE.sun.x, SCENE.sun.y, 290, 0, Math.PI * 2); ctx.fill();
+
+// 2. DRAMATIC DIAGONAL TORN NEWSPRINT / RISO COLLAGE RIFT ON LEFT (Breaking out of cold reality!)
+drawTornSheet([[0, 0], [1080, 0], [920, 260], [820, 490], [660, 720], [0, 720]], patNews, { rough: 10, pulpW: 7, pulp: '#F7F0E2' });
+ctx.save();
+tracePoly(ctx, [[0, 0], [1080, 0], [920, 260], [820, 490], [660, 720], [0, 720]]); ctx.clip();
+ctx.globalAlpha = 0.56; ctx.fillStyle = patRisoCold; ctx.fillRect(0, 0, 1100, 740);
+ctx.restore();
+
+// Top twilight riso band holding hand-dotted stars
+drawTornSheet([[0, 0], [1920, 0], [1920, 185], [1340, 138], [860, 202], [0, 224]], patRisoDark, { rough: 7, pulpW: 5 });
+for (const [sx, sy, sr] of SCENE.stars) {
+  ctx.fillStyle = '#FFF6DC'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.9, 0, Math.PI * 2); ctx.fill();
+  if (sr >= 2.1) { ctx.strokeStyle = 'rgba(255, 246, 220, 0.72)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(sx - 9, sy); ctx.lineTo(sx + 9, sy); ctx.moveTo(sx, sy - 9); ctx.lineTo(sx, sy + 9); ctx.stroke(); }
+}
+
+// 3. MIXED CLOUDS: Scalloped Riso Paper Cutouts (Left) vs Raw Oil-Pastel Swirls (Right!)
+for (let i = 0; i < SCENE.leftClouds.length; i++) {
+  const cl = SCENE.leftClouds[i];
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,16,12,0.34)'; ctx.shadowBlur = 16; ctx.shadowOffsetX = -5; ctx.shadowOffsetY = 9;
+  traceScallopedCloud(ctx, cl.x, cl.y, cl.rx, cl.ry);
+  ctx.strokeStyle = '#ECE4D6'; ctx.lineWidth = 9; ctx.stroke();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = i % 2 === 0 ? patRisoDark : patRisoCold; ctx.fill();
+  ctx.restore();
+}
+for (const c of SCENE.rightClouds) {
+  for (let s = 0; s < 42; s++) {
+    const px = c.x + (rng() - 0.5) * c.rx * 1.6, py = c.y + (rng() - 0.5) * c.ry * 1.4;
+    const col = py < c.y ? '#FCE3A4' : (rng() > 0.45 ? '#E2843E' : '#9E5332');
+    pastelSlash(px - 60, py + 8, px + 60, py - 8, col, 18, 0.45);
+  }
+}
+
+// Translucent gold-vellum sunbeams
+ctx.save();
+for (const beam of SCENE.sunbeams) {
+  ctx.fillStyle = 'rgba(255, 238, 188, 0.22)'; tracePoly(ctx, beam); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 246, 212, 0.40)'; ctx.lineWidth = 1.8; ctx.setLineDash([16, 10]); ctx.stroke();
+}
+ctx.restore();
+
+// 4. HILLS, STAGGERED VILLAGE & EXPLOSIVE PASTEL STEPPE
+drawTornSheet(SCENE.farRidge, patRisoCold, { rough: 5, pulpW: 4, shadowY: -6 });
+drawTornSheet(SCENE.midHillCold, patRisoDark, { rough: 6, pulpW: 5, shadowY: -8 });
+for (const t of SCENE.villageTrees) {
+  ctx.save(); ctx.fillStyle = '#EAE2D2'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r + 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = patRisoDark; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+for (const h of SCENE.village) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(20,16,12,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#EFE8D8'; ctx.fillRect(h.x - 4, h.y - 2, h.w + 8, h.h + 6);
+  ctx.shadowColor = 'transparent'; ctx.fillStyle = patNews; ctx.fillRect(h.x, h.y, h.w, h.h);
+  ctx.fillStyle = '#24313C';
+  ctx.beginPath(); ctx.moveTo(h.x - 9, h.y + 3);
+  if (h.type === 'hip') { ctx.lineTo(h.x + 11, h.y - h.roofH); ctx.lineTo(h.x + h.w - 11, h.y - h.roofH); }
+  else ctx.lineTo(h.x + h.w * 0.5, h.y - h.roofH);
+  ctx.lineTo(h.x + h.w + 9, h.y + 3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#141B22'; ctx.lineWidth = 2; ctx.stroke();
+  if (h.lit) { ctx.fillStyle = '#F6C258'; ctx.fillRect(h.x + h.w * 0.44, h.y + h.h * 0.34, 9, 11); }
+  ctx.restore();
+}
+ctx.save(); ctx.strokeStyle = 'rgba(232, 238, 242, 0.35)'; ctx.lineWidth = 1.5;
+for (let i = 0; i < 42; i++) { const rx = 30 + rng() * 580, ry = 260 + rng() * 380; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 26, ry + 95); ctx.stroke(); }
+ctx.restore();
+
+drawTornSheet(SCENE.midHillWarm, patRisoGold, { rough: 7, pulpW: 6, shadowY: -8 });
+drawTornSheet(SCENE.steppeMid, '#C98C43', { rough: 7, pulpW: 6, shadowY: -10 });
+ctx.save(); tracePoly(ctx, SCENE.steppeMid); ctx.clip();
+for (let i = 0; i < 190; i++) {
+  const gx = 540 + rng() * 1380, gy = 718 + rng() * 260;
+  pastelSlash(gx - 70, gy + 10, gx + 70, gy - 14, rng() > 0.5 ? '#F2BE5E' : (rng() > 0.45 ? '#D47B38' : '#7C4F29'), 14, 0.48);
+}
+ctx.restore();
+
+drawTornSheet(SCENE.heroRidge, patCliffKraft, { rough: 8, pulpW: 7, pulp: '#F2E6CF', shadowY: -12, shadowBlur: 22 });
+ctx.save(); tracePoly(ctx, SCENE.heroRidge); ctx.clip();
+for (let i = 0; i < 95; i++) { const rx = rng() * W, ry = 855 + rng() * 225; pastelSlash(rx - 50, ry + 8, rx + 50, ry - 8, rng() > 0.6 ? '#261E18' : '#6A513B', 14, 0.45); }
+for (let i = 0; i < 38; i++) { const rx = 830 + rng() * 540, ry = 850 + Math.max(0, (rx - 1100) * 0.14) + (rng() - 0.5) * 10; pastelSlash(rx - 30, ry, rx + 30, ry + 2, '#F4C160', 8, 0.65); }
+ctx.restore();
+
+// 5. HERO BLACK HORSE v2 — CRISP CEL PROTAGONIST + DRY-BRUSH INK WIND TRAILS + PRINT OFFSET ECHO!
+ctx.save(); ctx.fillStyle = 'rgba(18, 14, 12, 0.45)';
+ctx.beginPath(); ctx.ellipse(1065, 868, 174, 20, -0.04, 0, Math.PI * 2); ctx.fill();
+for (let i = 0; i < 16; i++) {
+  const start = i < 8 ? hp(520 - i * 16, 108 + i * 20) : hp(80, 340 + (i - 8) * 22);
+  const len = 90 + rng() * 145;
+  pastelSlash(start[0], start[1], start[0] - len, start[1] + (rng() - 0.4) * 32, i % 3 === 0 ? '#E8A849' : '#181A20', 5 + rng() * 6, 0.58);
+}
+ctx.restore();
+
+const allHorse = [HORSE.farHindLeg, HORSE.farForeLeg, HORSE.tailMain, HORSE.maneMass, HORSE.body, HORSE.farEar, HORSE.forelock];
+ctx.save(); ctx.translate(-9, 6); ctx.fillStyle = 'rgba(248, 240, 224, 0.80)';
+for (const part of allHorse) { traceSmoothClosed(ctx, part, hp); ctx.fill(); }
+ctx.restore();
+
+function drawHeroCel(pts, fillCol, inkW = 4.0) {
+  traceSmoothClosed(ctx, pts, hp); ctx.fillStyle = fillCol; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#0D0E12'; ctx.lineWidth = inkW; ctx.stroke();
+}
+drawHeroCel(HORSE.farHindLeg, '#12151C', 3.6);
+drawHeroCel(HORSE.farForeLeg, '#12151C', 3.6);
+drawHeroCel(HORSE.tailMain, '#171B24', 3.6);
+drawHeroCel(HORSE.maneMass, '#151921', 3.6);
+drawHeroCel(HORSE.body, '#1B202A', 4.2);
+
+ctx.save(); traceSmoothClosed(ctx, HORSE.body, hp); ctx.clip();
+ctx.fillStyle = '#2D3545';
+ctx.beginPath();
+[[698, 114], [756, 116], [858, 224], [786, 214], [724, 178], [666, 250], [652, 360], [656, 440], [668, 534], [612, 540], [568, 412], [588, 304], [486, 294], [250, 324], [252, 298], [486, 278], [608, 162]].forEach((p, i) => {
+  const g = hp(p[0], p[1]); i === 0 ? ctx.moveTo(g[0], g[1]) : ctx.lineTo(g[0], g[1]);
+});
+ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#0F1117'; for (const sp of HORSE.shadowPlanes) { traceSmoothClosed(ctx, sp, hp); ctx.fill(); }
+ctx.strokeStyle = '#FFCE68'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+for (let c = 0; c < 5; c++) { const P = HORSE.rimLightCurves[c].map(p => hp(p[0], p[1])); ctx.beginPath(); P.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke(); }
+ctx.restore();
+traceSmoothClosed(ctx, HORSE.body, hp); ctx.strokeStyle = '#0D0E12'; ctx.lineWidth = 4.2; ctx.stroke();
+for (const cr of HORSE.innerCreases) { traceSmoothOpen(ctx, cr, hp); ctx.strokeStyle = '#0D0E12'; ctx.lineWidth = 2.8; ctx.stroke(); }
+drawHeroCel(HORSE.farEar, '#12151C', 3.2);
+drawHeroCel(HORSE.forelock, '#161921', 3.2);
+
+ctx.save(); ctx.strokeStyle = '#FFF0BE'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+for (const curve of HORSE.rimLightCurves) { const P = curve.map(p => hp(p[0], p[1])); ctx.beginPath(); P.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke(); }
+const reinP = HORSE.snappedRein.map(p => hp(p[0], p[1]));
+ctx.lineJoin = 'round';
+ctx.strokeStyle = '#141210'; ctx.lineWidth = 9.5; ctx.beginPath(); reinP.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+ctx.strokeStyle = '#DFAA58'; ctx.lineWidth = 5.5; ctx.beginPath(); reinP.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+for (const fr of HORSE.reinFrays) { const A = hp(fr[0][0], fr[0][1]), B = hp(fr[1][0], fr[1][1]); ctx.strokeStyle = '#F2C678'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+const eyeP = hp(HORSE.eye.x, HORSE.eye.y);
+ctx.fillStyle = '#FFE28A'; ctx.beginPath(); ctx.arc(eyeP[0], eyeP[1], 4.6, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(eyeP[0] + 1.5, eyeP[1] - 1.2, 2.0, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+
+// 6. FOREGROUND BANK, MIXED BRUSH GRASS & GOLD/INK SPLATTER
+drawTornSheet(SCENE.fgBank, '#1B1817', { rough: 7, pulpW: 5, pulp: '#E5D8C0', shadowY: -8 });
+for (let i = 0; i < 125; i++) {
+  const gx = rng() * W, gy = 925 + rng() * 155;
+  if (gx > 910 && gx < 1295 && gy < 970) continue;
+  const h = 46 + rng() * 125, lean = -(26 + rng() * 64);
+  if (i % 4 === 0 && gx > 1050) pastelSlash(gx, gy, gx + lean, gy - h, '#E6A84C', 6, 0.72);
+  else { ctx.strokeStyle = gx > 1100 && rng() > 0.6 ? '#5C4328' : '#141518'; ctx.lineWidth = 2.6 + rng() * 3.6; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.4, gy - h * 0.55, gx + lean, gy - h); ctx.stroke(); }
+}
+for (let i = 0; i < 70; i++) {
+  const dx = 840 + rng() * 1020, dy = 480 + rng() * 440, r = 1.6 + rng() * 4.8;
+  ctx.fillStyle = rng() > 0.25 ? (rng() > 0.5 ? '#FFE599' : '#E8A246') : 'rgba(20,22,26,0.65)';
+  ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fill();
+}
+
+const grain = document.createElement('canvas'); grain.width = 160; grain.height = 160;
+const gctx = grain.getContext('2d'), grng = createRNG(505), gimg = gctx.createImageData(160, 160);
+for (let i = 0; i < 160 * 160; i++) { const v = grng() > 0.5 ? 255 : 40; gimg.data[i * 4] = v; gimg.data[i * 4 + 1] = v; gimg.data[i * 4 + 2] = v; gimg.data[i * 4 + 3] = Math.floor(grng() * 20); }
+gctx.putImageData(gimg, 0, 0);
+ctx.fillStyle = ctx.createPattern(grain, 'repeat'); ctx.fillRect(0, 0, W, H);
+const vig = ctx.createRadialGradient(W * 0.55, H * 0.48, 450, W * 0.5, H * 0.5, 1180);
+vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(26,18,12,0.32)');
+ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>
